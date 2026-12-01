@@ -1,22 +1,21 @@
 #include "pwm.h"
-#include "time0.h"
+#include "timer0.h"
 
 // 由温度限制的PWM占空比 （对所有PWM通道都生效，默认为最大占空比）
-volatile u16 limited_pwm_duty_due_to_temp = MAX_PWM_DUTY;
+volatile u16 pwm_duty_limit_temp = MAX_PWM_DUTY;
 // 由于发动机不稳定，而限制的可以调节到的占空比（对所有PWM通道都生效，默认为最大占空比）
-volatile u16 limited_pwm_duty_due_to_unstable_engine = MAX_PWM_DUTY;
+volatile u16 pwm_duty_limit_engine = MAX_PWM_DUTY;
 // 由于风扇异常，限制的可以调节到的最大占空比（对所有PWM通道都生效，默认为最大占空比）
-volatile u16 limited_pwm_duty_due_to_fan_err = MAX_PWM_DUTY;
+volatile u16 pwm_duty_limit_fan = MAX_PWM_DUTY;
 
 volatile u16
-    cur_pwm_channel_0_duty; // 当前设置的、 pwm_channle_0 的占空比（只有遥控器指定要修改它的值或是定时器缓慢调节，才会被修改）
-volatile u16 expect_adjust_pwm_channel_0_duty = MAX_PWM_DUTY; // 存放期望调节到的 pwm_channle_0 占空比
-volatile u16 adjust_pwm_channel_0_duty = MAX_PWM_DUTY;        // pwm_channle_0 要调整到的占空比
+    pwm_ch0_duty_now; // 当前设置的、 pwm_channle_0 的占空比（只有遥控器指定要修改它的值或是定时器缓慢调节，才会被修改）
+volatile u16 pwm_ch0_duty_request = MAX_PWM_DUTY; // 存放期望调节到的 pwm_channle_0 占空比
+volatile u16 pwm_ch0_duty_target = MAX_PWM_DUTY;  // pwm_channle_0 要调整到的占空比
 
-volatile u16
-    cur_pwm_channel_1_duty; // 当前设置的第二路PWM的占空比（只有遥控器指定要修改它的值或是定时器缓慢调节，才会被修改）
-volatile u16 expect_adjust_pwm_channel_1_duty = MAX_PWM_DUTY; // 存放期望调节到的 pwm_channle_1 占空比
-volatile u16 adjust_pwm_channel_1_duty = MAX_PWM_DUTY;        // pwm_channle_1 要调整到的占空比
+volatile u16 pwm_ch1_duty_now; // 当前设置的第二路PWM的占空比（只有遥控器指定要修改它的值或是定时器缓慢调节，才会被修改）
+volatile u16 pwm_ch1_duty_request = MAX_PWM_DUTY; // 存放期望调节到的 pwm_channle_1 占空比
+volatile u16 pwm_ch1_duty_target = MAX_PWM_DUTY;  // pwm_channle_1 要调整到的占空比
 
 #define STMR0_PEROID_VAL (SYSCLK / 8000 - 1)
 #define STMR1_PEROID_VAL (SYSCLK / 8000 - 1)
@@ -42,6 +41,7 @@ void pwm_init(void)
     P1_MD1 &= ~GPIO_P14_MODE_SEL(0x03); // P14 16脚
     P1_MD1 |= GPIO_P14_MODE_SEL(0x01);
     FOUT_S14 = GPIO_FOUT_AF_FUNC;      // AF功能输出
+    P14 = 0;                           // 16 脚无功能，上电固定低电平（别再在别处写它）
     FOUT_S16 = GPIO_FOUT_STMR0_PWMOUT; // stmr0_pwmout
 
     // P15 15脚 作为第2路PWM输出
@@ -71,7 +71,7 @@ void pwm_init(void)
 }
 
 // 设置通道0的占空比
-void set_pwm_channel_0_duty(u16 channel_duty)
+void pwm_ch0_duty_set(u16 channel_duty)
 {
     STMR0_CMPAH = STMR_CMPA_VAL_H(((channel_duty) >> 8) & 0xFF); // 比较值
     STMR0_CMPAL = STMR_CMPA_VAL_L(((channel_duty) >> 0) & 0xFF); // 比较值
@@ -79,7 +79,7 @@ void set_pwm_channel_0_duty(u16 channel_duty)
 }
 
 // 设置通道1的占空比
-void set_pwm_channel_1_duty(u16 channel_duty)
+void pwm_ch1_duty_set(u16 channel_duty)
 {
     STMR1_CMPAH = STMR_CMPA_VAL_H(((channel_duty) >> 8) & 0xFF); // 比较值
     STMR1_CMPAL = STMR_CMPA_VAL_L(((channel_duty) >> 0) & 0xFF); // 比较值
@@ -91,7 +91,7 @@ void set_pwm_channel_1_duty(u16 channel_duty)
  *
  * @return u8 0--pwm关闭，1--pwm开启
  */
-u8 get_pwm_channel_0_status(void)
+u8 pwm_ch0_status_get(void)
 {
     if (STMR_PWMEN & 0x01) // 如果pwm0使能
     {
@@ -107,7 +107,7 @@ u8 get_pwm_channel_0_status(void)
  *
  * @return u8 0--pwm关闭，1--pwm开启
  */
-u8 get_pwm_channel_1_status(void)
+u8 pwm_ch1_status_get(void)
 {
     if (STMR_PWMEN & (0x01 << 1)) // 如果pwm1使能
     {
@@ -118,14 +118,14 @@ u8 get_pwm_channel_1_status(void)
     }
 }
 
-void pwm_channel_0_enable(void)
+void pwm_ch0_enable(void)
 {
     // 要先使能PWM输出，在配置IO，否则在逻辑分析仪上看会有个缺口
     STMR_PWMEN |= 0x01;                // 使能PWM0的输出
     FOUT_S16 = GPIO_FOUT_STMR0_PWMOUT; // stmr0_pwmout
 }
 
-void pwm_channel_0_disable(void)
+void pwm_ch0_disable(void)
 {
     // 直接输出0%的占空比，可能会有些跳动，需要将对应的引脚配置回输出模式
     STMR_PWMEN &= ~0x01;          // 不使能PWM0的输出
@@ -133,7 +133,7 @@ void pwm_channel_0_disable(void)
     P16 = 1;                      // 高电平为关灯
 }
 
-void pwm_channel_1_enable(void)
+void pwm_ch1_enable(void)
 {
     // 要先使能PWM输出，在配置IO，否则在逻辑分析仪上看会有个缺口
     STMR_PWMEN |= 0x01 << 1; // 使能PWM1的输出
@@ -145,7 +145,7 @@ void pwm_channel_1_enable(void)
 #endif
 }
 
-void pwm_channel_1_disable(void)
+void pwm_ch1_disable(void)
 {
     // 直接输出0%的占空比，可能会有些跳动，需要将对应的引脚配置回输出模式
     STMR_PWMEN &= ~(0x01 << 1); // 不使能PWM1的输出
@@ -163,35 +163,35 @@ void pwm_channel_1_disable(void)
  * @brief 根据传参，加上线控调光的限制、温度过热限制、风扇工作异常限制，
  *          计算最终的目标占空比（对所有pwm通道都有效）
  *
- * @attention 如果反复调用 adjust_pwm_channel_x_duty = get_pwm_channel_x_adjust_duty(adjust_pwm_channel_x_duty);
+ * @attention 如果反复调用 adjust_pwm_channel_x_duty = pwm_duty_target_get(adjust_pwm_channel_x_duty);
  *              会导致 adjust_pwm_channel_x_duty 越来越小
  *
  * @param pwm_adjust_duty 传入的目标占空比（非最终的目标占空比） expect_adjust_pwm_channel_x_duty
  *
  * @return u16 最终的目标占空比
  */
-u16 get_pwm_channel_x_adjust_duty(u16 pwm_adjust_duty)
+u16 pwm_duty_target_get(u16 pwm_adjust_duty)
 {
     // 存放函数的返回值 -- 最终的目标占空比
     // 根据设定的目标占空比，更新经过旋钮限制之后的目标占空比：
     u16 tmp_pwm_duty =
-        (u32)pwm_adjust_duty * limited_max_pwm_duty / MAX_PWM_DUTY; // pwm_adjust_duty * 旋钮限制的占空比系数
+        (u32)pwm_adjust_duty * pwm_duty_limit_knob / MAX_PWM_DUTY; // pwm_adjust_duty * 旋钮限制的占空比系数
 
     // 温度、发动机异常功率不稳定、风扇异常，都是强制限定占空比
 
     // 判断经过旋钮限制之后的占空比 会不会 大于 温度过热之后限制的占空比
-    if (tmp_pwm_duty >= limited_pwm_duty_due_to_temp) {
-        tmp_pwm_duty = limited_pwm_duty_due_to_temp;
+    if (tmp_pwm_duty >= pwm_duty_limit_temp) {
+        tmp_pwm_duty = pwm_duty_limit_temp;
     }
 
     // 如果限制之后的占空比 大于 由于发动机不稳定而限制的、可以调节的最大占空比
-    if (tmp_pwm_duty >= limited_pwm_duty_due_to_unstable_engine) {
-        tmp_pwm_duty = limited_pwm_duty_due_to_unstable_engine;
+    if (tmp_pwm_duty >= pwm_duty_limit_engine) {
+        tmp_pwm_duty = pwm_duty_limit_engine;
     }
 
     // 如果限制之后的占空比 大于 由于风扇异常，限制的可以调节到的最大占空比
-    if (tmp_pwm_duty >= limited_pwm_duty_due_to_fan_err) {
-        tmp_pwm_duty = limited_pwm_duty_due_to_fan_err;
+    if (tmp_pwm_duty >= pwm_duty_limit_fan) {
+        tmp_pwm_duty = pwm_duty_limit_fan;
     }
 
     return tmp_pwm_duty; // 返回经过线控调光限制之后的、最终的目标占空比

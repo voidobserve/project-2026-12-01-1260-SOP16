@@ -5,7 +5,7 @@
  * @param  addr : sector address in flash
  * @retval None
  */
-void flash_erase_sector(u8 addr)
+void flash_sector_erase(u8 addr)
 {
     FLASH_ADDR = 0x3F;
     FLASH_ADDR = addr;

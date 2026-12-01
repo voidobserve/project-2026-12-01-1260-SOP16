@@ -1,7 +1,28 @@
-#ifndef __APP_MY_CONFIG_H__
-#define __APP_MY_CONFIG_H__
+#ifndef __APP_USER_CONFIG_H__
+#define __APP_USER_CONFIG_H__
 
 #include "include.h" // 芯片官方提供的头文件
+
+/* ==========================================================================
+ * 临界区
+ * 8 位机上 u16/u32 的读写要拆成两条以上指令，中断插在中间会读到"撕裂值"
+ * （高字节是新值、低字节还是旧值）。只用于主循环访问"中断里也会改"的多字节变量，
+ * 每次只包 1~2 行，不允许嵌套。
+ * ========================================================================== */
+extern bit sys_ea_bak; // 进入临界区前的总中断状态
+
+#define SYS_ENTER_CRITICAL()                                                                                           \
+    do {                                                                                                               \
+        sys_ea_bak = IE_EA;                                                                                            \
+        IE_EA = 0;                                                                                                     \
+    } while (0)
+
+#define SYS_EXIT_CRITICAL()                                                                                            \
+    do {                                                                                                               \
+        if (sys_ea_bak) {                                                                                              \
+            IE_EA = 1;                                                                                                 \
+        }                                                                                                              \
+    } while (0)
 
 // MY_DEBUG:
 #define USE_MY_DEBUG 0 // 是否使用打印调试
@@ -73,14 +94,15 @@ enum FAN_STATUS
 #include "flash.h"
 #include "pwm.h"
 #include "adc.h"
-#include "time0.h" // 定时器0
+#include "timer0.h" // 定时器0
 #include "timer1.h"
 #include "timer2.h"
 #include "timer3.h"
-#include "knob_dimming.h" // 旋钮调光头文件
-#include "rf_recv.h"
-#include "key_driver.h"
-#include "fan_ctl.h"
+#include "knob.h" // 旋钮调光头文件
+#include "rf.h"
+#include "key.h"
+#include "fan.h"
+#include "power_on.h"
 
 #include "engine.h" // 发动机
 

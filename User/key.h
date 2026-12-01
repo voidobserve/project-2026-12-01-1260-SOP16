@@ -1,14 +1,15 @@
-#ifndef __APP_KEY_DRIVER_H__
-#define __APP_KEY_DRIVER_H__
+#ifndef __APP_KEY_H__
+#define __APP_KEY_H__
 
-#include "my_config.h"
+#include "user_config.h"
 
 #define NO_KEY (255) // 无效按键的键值
 
 enum KEY_EVENT
 {
     KEY_EVENT_NONE = 0,
-    KEY_EVENT_CLICK = 1, // 单击
+    KEY_EVENT_PRESS = 1, // 按下：按下瞬间就发，动作不用等松手
+    KEY_EVENT_CLICK = 2, // 单击：本工程的动作改由 PRESS 承担，CLICK 实际不再产生
     KEY_EVENT_LONG,      // 长按
     KEY_EVENT_HOLD,      // 持续按下
     KEY_EVENT_UP,        // 长按/持续按下后，松开了按键
@@ -20,7 +21,7 @@ enum KEY_TYPE
     KEY_TYPE_RF, // RF按键
 };
 
-typedef struct key_driver_para
+typedef struct key_driver_param
 {
     const u8 scan_times;        // 按键扫描频率, 单位ms
     volatile u8 cur_scan_times; // 按键扫描频率, 单位ms，由1ms的定时器中断内累加，在key_driver_scan()中清零
@@ -47,8 +48,8 @@ typedef struct key_driver_para
     // 存放得到的按键键值和按键事件
     volatile u8 latest_key_val;
     volatile u8 latest_key_event;
-} key_driver_para_t;
+} key_driver_param_t;
 
-extern void key_driver_scan(void *_scan_para);
+extern void key_scan(void *_scan_para);
 
 #endif

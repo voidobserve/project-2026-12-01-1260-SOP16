@@ -3,12 +3,12 @@
 
 #define TMR1_CNT_TIME 15200 // 计数周期，15200 * 0.6667us 约为 10133us，即约 10.13ms
 
-volatile u32 tmr1_cnt = 0; // 定时器TMR0的计数值（每次在中断服务函数中会加一，用于累计温度过热的时间）
+volatile u32 timer1_tick_cnt = 0; // 定时器TMR0的计数值（每次在中断服务函数中会加一，用于累计温度过热的时间）
 
 /**
  * @brief 配置定时器TMR0，定时器默认关闭
  */
-void tmr1_config(void)
+void timer1_config(void)
 {
     __SetIRQnIP(TMR1_IRQn, TMR1_IQn_CFG); // 设置中断优先级（TMR1）
 
@@ -40,7 +40,7 @@ void tmr1_config(void)
 /**
  * @brief 开启定时器TMR1，开始计时
  */
-void tmr1_enable(void)
+void timer1_enable(void)
 {
     // 重新给TMR1配置时钟
     TMR1_CONL &= ~(TMR_SOURCE_SEL(0x07)); // 清除定时器的时钟源配置寄存器
@@ -53,7 +53,7 @@ void tmr1_enable(void)
 /**
  * @brief 关闭定时器1，清空计数值
  */
-void tmr1_disable(void)
+void timer1_disable(void)
 {
     // 不给定时器提供时钟，让它停止计数
     TMR1_CONL &= ~(TMR_SOURCE_SEL(0x07)); // 清除定时器的时钟源配置寄存器
@@ -67,7 +67,7 @@ void tmr1_disable(void)
 }
 
 // 定时器TMR1中断服务函数
-void TIMR1_IRQHandler(void) interrupt TMR1_IRQn
+void timer1_isr(void) interrupt TMR1_IRQn
 {
     // 进入中断设置IP，不可删除
     __IRQnIPnPush(TMR1_IRQn);
@@ -77,7 +77,7 @@ void TIMR1_IRQHandler(void) interrupt TMR1_IRQn
     // 周期中断
     if (TMR1_CONH & TMR_PRD_PND(0x1)) {
         TMR1_CONH |= TMR_PRD_PND(0x1); // 清除pending
-        tmr1_cnt++;                    // 检测温度时使用到
+        timer1_tick_cnt++;             // 检测温度时使用到
     }
 
     // 退出中断设置IP，不可删除

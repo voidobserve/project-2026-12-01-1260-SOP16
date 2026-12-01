@@ -402,14 +402,19 @@
               <FilePath>..\..\User\pwm.c</FilePath>
             </File>
             <File>
+              <FileName>power_on.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\power_on.c</FilePath>
+            </File>
+            <File>
               <FileName>adc.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\User\adc.c</FilePath>
             </File>
             <File>
-              <FileName>time0.c</FileName>
+              <FileName>timer0.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\time0.c</FilePath>
+              <FilePath>..\..\User\timer0.c</FilePath>
             </File>
             <File>
               <FileName>debug.c</FileName>
@@ -417,9 +422,9 @@
               <FilePath>..\..\Libraries\Source\debug.c</FilePath>
             </File>
             <File>
-              <FileName>my_config.h</FileName>
+              <FileName>user_config.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\..\User\my_config.h</FilePath>
+              <FilePath>..\..\User\user_config.h</FilePath>
             </File>
             <File>
               <FileName>timer1.c</FileName>
@@ -432,19 +437,19 @@
               <FilePath>..\..\User\timer2.c</FilePath>
             </File>
             <File>
-              <FileName>knob_dimming.c</FileName>
+              <FileName>knob.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\knob_dimming.c</FilePath>
+              <FilePath>..\..\User\knob.c</FilePath>
             </File>
             <File>
-              <FileName>rf_recv.c</FileName>
+              <FileName>rf.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\rf_recv.c</FilePath>
+              <FilePath>..\..\User\rf.c</FilePath>
             </File>
             <File>
-              <FileName>key_driver.c</FileName>
+              <FileName>key.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\key_driver.c</FilePath>
+              <FilePath>..\..\User\key.c</FilePath>
             </File>
             <File>
               <FileName>flash.c</FileName>
@@ -452,9 +457,9 @@
               <FilePath>..\..\User\flash.c</FilePath>
             </File>
             <File>
-              <FileName>fan_ctl.c</FileName>
+              <FileName>fan.c</FileName>
               <FileType>1</FileType>
-              <FilePath>..\..\User\fan_ctl.c</FilePath>
+              <FilePath>..\..\User\fan.c</FilePath>
             </File>
             <File>
               <FileName>timer3.c</FileName>

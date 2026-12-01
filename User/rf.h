@@ -1,8 +1,8 @@
-#ifndef __APP_RF_RECV_H__
-#define __APP_RF_RECV_H__
+#ifndef __APP_RF_H__
+#define __APP_RF_H__
 
-#include "my_config.h"
-#include "key_driver.h"
+#include "user_config.h"
+#include "key.h"
 
 #define RF_ENABLE_PIN P11 // 检测是否有433功能的引脚
 
@@ -19,7 +19,17 @@
     用在定时器中断，注意不能超过变量的最大值
     这里已经调试好了，不推荐再修改
 */
-#define RF_KEY_SCAN_CIRCLE_TIMES        (50)
+#define RF_KEY_SCAN_CIRCLE_TIMES (50)
+/*
+    按键保持窗口（超时保持）
+    遥控器按住时是一帧一帧发的，一帧含帧间隔实测约 64ms；如果某个扫描周期里没收到新帧
+    就立刻返回"没按键"，按键会在帧与帧之间闪断，长按/持续按下数不到。
+    这里给 3 帧的窗口：窗口内即使没有新帧，也仍然认为按键按着。
+    换算：3 x 64ms ≈ 192ms，按 50ms 的扫描周期 = 3 次（扫描周期改小时次数自动变大，窗口不变）。
+    为什么不用历史工程的 4 帧/250ms：那边扫描周期是 10ms，我们是 50ms，窗口太长会让
+    press_cnt 提前涨满，把长按（750ms）和对码（900ms）的门限拉到 650ms 左右，容易误触发对码。
+*/
+#define RF_KEY_HOLD_TIMES               ((u16)(64 * 3 / RF_KEY_SCAN_CIRCLE_TIMES))
 #define RF_KEY_FILTER_TIMES             (0)   // 按键消抖次数
 #define RF_LONG_PRESS_TIME_THRESHOLD_MS (750) // 长按时间阈值（单位：ms）
 #define RF_HOLD_PRESS_TIME_THRESHOLD_MS                                                                                \
@@ -54,16 +64,16 @@ typedef struct
     u32 rf_addr;
     u8 rf_remote_type; // 记录遥控器的类型，0--无效，1--单路PWM遥控器，2--1+2两路PWM遥控器
     u8 is_addr_valid;  // 按键地址是否有效（非0xC5--未记录按键地址，0xC5--记录了按键地址）
-} rf_remote_info_t;
+} rf_remote_t;
 
-extern volatile u8 flag_is_in_rf_learning;  // 标志位，是否处于rf对码模式
-extern volatile bit flag_is_rf_enable;      // 标志位，是否使能rf遥控器的功能
-extern volatile bit flag_is_recved_rf_data; // 是否接收到了rf信号
-extern volatile u32 rf_data;                // 存放接收到的rf数据
-extern volatile struct key_driver_para rf_key_para;
+extern volatile u8 rf_learn_step;       // 标志位，是否处于rf对码模式
+extern volatile bit flag_rf_enable;     // 标志位，是否使能rf遥控器的功能
+extern volatile bit flag_rf_data_ready; // 是否接收到了rf信号
+extern volatile u32 rf_raw;             // 存放接收到的rf数据
+extern volatile struct key_driver_param rf_key_param;
 
 extern void rf_key_handle(void);
 
-extern void rf_recv_init(void);
+extern void rf_init(void);
 
 #endif

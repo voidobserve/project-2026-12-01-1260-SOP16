@@ -1,12 +1,11 @@
-#include "time0.h"
+#include "timer0.h"
 
-static volatile u8 cnt_during_power_on = 0;       // 开机缓启动，调节pwm占空比时，使用到的计数值
-volatile bit flag_time_comes_during_power_on = 0; // 标志位，开机缓启动期间，调节时间到来
+static volatile u8 cnt_during_power_on = 0; // 开机缓启动，调节pwm占空比时，使用到的计数值
 
 /**
  * @brief 配置定时器TMR0，定时器默认关闭
  */
-void tmr0_config(void)
+void timer0_config(void)
 {
     __EnableIRQ(TMR0_IRQn); // 使能timer0中断
     IE_EA = 1;              // 使能总中断
@@ -21,7 +20,7 @@ void tmr0_config(void)
 }
 
 // 定时器TMR0中断服务函数
-void TIMR0_IRQHandler(void) interrupt TMR0_IRQn
+void timer0_isr(void) interrupt TMR0_IRQn
 {
     // 进入中断设置IP，不可删除
     __IRQnIPnPush(TMR0_IRQn);
@@ -34,24 +33,24 @@ void TIMR0_IRQHandler(void) interrupt TMR0_IRQn
 
         cnt_during_power_on++;
 
-        if (cnt_during_power_on >= 13) // 13ms
+        if (cnt_during_power_on >= POWER_ON_STEP_MS) // 13ms 一次，让缓启动走一步
         {
             cnt_during_power_on = 0;
-            flag_time_comes_during_power_on = 1; // 开机缓启动期间，控制每次调节PWM占空比的时间
+            flag_power_on_tick = 1;
         }
 
-        if (rf_key_para.cur_scan_times < 255) {
-            rf_key_para.cur_scan_times++; // 用于433遥控器按键扫描
+        if (rf_key_param.cur_scan_times < 255) {
+            rf_key_param.cur_scan_times++; // 用于433遥控器按键扫描
         }
 
         { // rf对码功能计时，从 上电后 到 RF_LEARN_TIMES期间，使能对码功能
             static u16 rf_learn_cnt = 0;
 
-            if (flag_is_rf_enable && flag_is_in_rf_learning) {
+            if (flag_rf_enable && rf_learn_step) {
                 rf_learn_cnt++;
                 if (rf_learn_cnt >= RF_LEARN_TIMES) {
                     rf_learn_cnt = 0;
-                    flag_is_in_rf_learning = 0;
+                    rf_learn_step = 0;
                 }
             } else {
                 rf_learn_cnt = 0;
@@ -62,14 +61,14 @@ void TIMR0_IRQHandler(void) interrupt TMR0_IRQn
             static u16 fan_normal_cnt = 0;
             static u16 fan_err_cnt = 0;
 
-            if (flag_tim_scan_fan_is_err) // 如果检测到了风扇异常
+            if (flag_fan_error) // 如果检测到了风扇异常
             {
                 fan_err_cnt++;
                 fan_normal_cnt = 0;
 
                 if (fan_err_cnt >= FAN_SCAN_TIMES_WHEN_ERR) {
                     fan_err_cnt = 0;
-                    cur_fan_status = FAN_STATUS_ERROR;
+                    adc_fan_state = FAN_STATUS_ERROR;
                 }
             } else {
                 fan_normal_cnt++;
@@ -77,7 +76,7 @@ void TIMR0_IRQHandler(void) interrupt TMR0_IRQn
 
                 if (fan_normal_cnt >= FAN_SCAN_TIMES_WHEN_NORMAL) {
                     fan_normal_cnt = 0;
-                    cur_fan_status = FAN_STATUS_NORMAL;
+                    adc_fan_state = FAN_STATUS_NORMAL;
                 }
             }
         } // 风扇状态检测，累计一段时间后更新状态

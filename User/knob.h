@@ -1,8 +1,8 @@
-#ifndef __APP_KNOB_DIMMING_H__
-#define __APP_KNOB_DIMMING_H__
+#ifndef __APP_KNOB_H__
+#define __APP_KNOB_H__
 // 旋钮调光头文件
 
-#include "my_config.h"
+#include "user_config.h"
 
 #define KNOB_DIMMING_LEVELS (160) // 旋钮调光的分级
 // #define KNOB_DIMMING_ADC_DEAD_ZONE (200)                             // 最大电压值和最小电压值使用到的死区 (客户反馈扭到10%占空比就关了)
@@ -38,9 +38,9 @@
 #define KNOB_DIMMING_ADC_VAL_50_PERCENT 2834
 #define KNOB_DIMMING_ADC_VAL_60_PERCENT 3260
 
-extern volatile u16 limited_max_pwm_duty; // 存放限制的最大占空比
+extern volatile u16 pwm_duty_limit_knob; // 存放限制的最大占空比
 
 // 根据旋钮，限制当前的最大占空比
-void update_max_pwm_duty_coefficient(void);
+void knob_limit_update(void);
 
 #endif

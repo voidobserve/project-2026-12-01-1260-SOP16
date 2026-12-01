@@ -2,7 +2,7 @@
 #define __APP_ENGINE_H__
 
 #include "include.h"
-#include "my_config.h"
+#include "user_config.h"
 
 /*
     检测发动机时，adc使用的参考电压，单位：mV
@@ -27,8 +27,8 @@
 */
 #define ADC_VAL_LOWER_THAN_170VAC (u16)((u32)1513 * 4096 / ADC_REF_VAL_ENGINE)
 
-extern volatile bit flag_is_time_to_check_engine;
+extern volatile bit flag_engine_scan;
 
-void according_pin9_to_adjust_pwm(void);
+void engine_pin9_scan(void);
 
 #endif

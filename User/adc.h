@@ -40,19 +40,19 @@ enum
     ADC_STATUS_SEL_FAN_DETECT,         // 切换至检测风扇的通道
 };
 
-extern volatile u8 cur_adc_status; // 状态机，表示当前adc的状态
+extern volatile u8 adc_state; // 状态机，表示当前adc的状态
 
 // 存放温度状态的变量
-extern volatile u8 temp_status;
+extern volatile u8 adc_temp_state;
 
 // 标志位，由定时器扫描并累计时间，表示当前风扇是否异常
-extern volatile bit flag_tim_scan_fan_is_err;
-extern volatile u8 cur_fan_status; // 当前风扇状态
+extern volatile bit flag_fan_error;
+extern volatile u8 adc_fan_state; // 当前风扇状态
 
-extern volatile u16 adc_val_from_engine; // 存放 从发动机一侧 检测到的ad值
-extern volatile u16 adc_val_from_knob;   // 存放 从旋钮一侧 采集到的ad值
-extern volatile u16 adc_val_from_temp;   // 存放 从热敏电阻一侧 采集到的ad值
-extern volatile u16 adc_val_from_fan;    // 存放 检测风扇一侧 采集到的ad值
+extern volatile u16 adc_engine_raw; // 存放 从发动机一侧 检测到的ad值
+extern volatile u16 adc_knob_raw;   // 存放 从旋钮一侧 采集到的ad值
+extern volatile u16 adc_temp_raw;   // 存放 从热敏电阻一侧 采集到的ad值
+extern volatile u16 adc_fan_raw;    // 存放 检测风扇一侧 采集到的ad值
 
 // adc单次采集+转换（没有滤波）
 
@@ -60,15 +60,15 @@ extern volatile u16 adc_val_from_fan;    // 存放 检测风扇一侧 采集到�
 
 void adc_pin_config(void); // adc相关的引脚配置，调用完成后，还未能使用adc
 
-u32 get_voltage_from_pin(void); // 从引脚上采集滤波后的电压值
+u32 adc_get_temp_voltage_mv(void); // 从引脚上采集滤波后的电压值
 
-void temperature_scan(void);
-void set_duty(void);
+void adc_temp_scan(void);
+void adc_duty_limit_update(void);
 
-void fan_scan(void);
+void adc_fan_scan(void);
 
 void adc_config(void);
 
-void adc_channel_sel(u8 adc_sel_pin);
+void adc_channel_select(u8 adc_sel_pin);
 
 #endif

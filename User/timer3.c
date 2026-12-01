@@ -1,4 +1,4 @@
-#include "my_config.h"
+#include "user_config.h"
 #include "timer3.h"
 
 /*
@@ -23,7 +23,7 @@ void timer3_config(void)
     TMR3_CONL = TMR_SOURCE_SEL(0x7) | TMR_PRESCALE_SEL(0x7) | TMR_MODE_SEL(0x1); // 选择系统时钟，128分频，计数模式
 }
 
-void TIMR3_IRQHandler(void) interrupt TMR3_IRQn
+void timer3_isr(void) interrupt TMR3_IRQn
 {
     // 进入中断设置IP，不可删除
     __IRQnIPnPush(TMR3_IRQn);
@@ -45,46 +45,46 @@ void TIMR3_IRQHandler(void) interrupt TMR3_IRQn
         cnt++;
         if (cnt >= 8 && flag_is_time_to_sync_adc_status) {
             flag_is_time_to_sync_adc_status = 0;
-            cur_adc_status = ADC_STATUS_NONE; // 给下面的代码检测到，切换通道
+            adc_state = ADC_STATUS_NONE; // 给下面的代码检测到，切换通道
         }
 
         if (cnt >= 10) {
             cnt = 0;
-            flag_is_time_to_check_engine = 1;    // 到了检测发动机的时间，让主函数扫描到，调用
+            flag_engine_scan = 1;                // 到了检测发动机的时间，让主函数扫描到，调用
             flag_is_time_to_sync_adc_status = 1; // 等到下一个周期，同步adc0的通道
         }
     }
 
 #if 1
     // 每次执行到这里，不用等 adc0 稳定，因为中断时间间隔比 adc0 稳定的时间还要长
-    if (ADC_STATUS_NONE == cur_adc_status || (ADC_STATUS_SEL_FAN_DETECT == cur_adc_status)) {
+    if (ADC_STATUS_NONE == adc_state || (ADC_STATUS_SEL_FAN_DETECT == adc_state)) {
         // adc0 切换至检测发动机的通道，并等待 adc0 稳定
-        adc_channel_sel(ADC_SEL_PIN_ENGINE);
-        cur_adc_status = ADC_STATUS_SEL_ENGINE_WAITING;
-    } else if (ADC_STATUS_SEL_ENGINE_WAITING == cur_adc_status) {
-        ADC_CFG0 |= 0x01 << 0;                  // 开启adc0转换
-        cur_adc_status = ADC_STATUS_SEL_ENGINE; // 表示当前已经切换到了 检测发动机的通道
-    } else if (ADC_STATUS_SEL_ENGINE_DONE == cur_adc_status) {
+        adc_channel_select(ADC_SEL_PIN_ENGINE);
+        adc_state = ADC_STATUS_SEL_ENGINE_WAITING;
+    } else if (ADC_STATUS_SEL_ENGINE_WAITING == adc_state) {
+        ADC_CFG0 |= 0x01 << 0;             // 开启adc0转换
+        adc_state = ADC_STATUS_SEL_ENGINE; // 表示当前已经切换到了 检测发动机的通道
+    } else if (ADC_STATUS_SEL_ENGINE_DONE == adc_state) {
         // adc0 切换至检测旋钮的通道，并等待 adc0 稳定
-        adc_channel_sel(ADC_SEL_PIN_KNOB);
-        cur_adc_status = ADC_STATUS_SEL_KNOB_WAITING;
-    } else if (ADC_STATUS_SEL_KNOB_WAITING == cur_adc_status) {
-        ADC_CFG0 |= 0x01 << 0;                // 开启adc0转换
-        cur_adc_status = ADC_STATUS_SEL_KNOB; // 检测旋钮的通道
-    } else if (ADC_STATUS_SEL_KNOB == cur_adc_status) {
+        adc_channel_select(ADC_SEL_PIN_KNOB);
+        adc_state = ADC_STATUS_SEL_KNOB_WAITING;
+    } else if (ADC_STATUS_SEL_KNOB_WAITING == adc_state) {
+        ADC_CFG0 |= 0x01 << 0;           // 开启adc0转换
+        adc_state = ADC_STATUS_SEL_KNOB; // 检测旋钮的通道
+    } else if (ADC_STATUS_SEL_KNOB == adc_state) {
         // adc0 切换至检测温度的通道，并等待 adc0 稳定
-        adc_channel_sel(ADC_SEL_PIN_TEMP);
-        cur_adc_status = ADC_STATUS_SEL_GET_TEMP_WAITING;
-    } else if (ADC_STATUS_SEL_GET_TEMP_WAITING == cur_adc_status) {
-        ADC_CFG0 |= 0x01 << 0;                    // 开启adc0转换
-        cur_adc_status = ADC_STATUS_SEL_GET_TEMP; // 检测温度的通道
-    } else if (ADC_STATUS_SEL_GET_TEMP == cur_adc_status) {
+        adc_channel_select(ADC_SEL_PIN_TEMP);
+        adc_state = ADC_STATUS_SEL_GET_TEMP_WAITING;
+    } else if (ADC_STATUS_SEL_GET_TEMP_WAITING == adc_state) {
+        ADC_CFG0 |= 0x01 << 0;               // 开启adc0转换
+        adc_state = ADC_STATUS_SEL_GET_TEMP; // 检测温度的通道
+    } else if (ADC_STATUS_SEL_GET_TEMP == adc_state) {
         // adc0 切换至检测风扇的通道，并等待 adc0 稳定
-        adc_channel_sel(ADC_SEL_PIN_FAN);
-        cur_adc_status = ADC_STATUS_SEL_FAN_DETECT_WAITING;
-    } else if (ADC_STATUS_SEL_FAN_DETECT_WAITING == cur_adc_status) {
-        ADC_CFG0 |= 0x01 << 0;                      // 开启adc0转换
-        cur_adc_status = ADC_STATUS_SEL_FAN_DETECT; // 检测风扇的通道
+        adc_channel_select(ADC_SEL_PIN_FAN);
+        adc_state = ADC_STATUS_SEL_FAN_DETECT_WAITING;
+    } else if (ADC_STATUS_SEL_FAN_DETECT_WAITING == adc_state) {
+        ADC_CFG0 |= 0x01 << 0;                 // 开启adc0转换
+        adc_state = ADC_STATUS_SEL_FAN_DETECT; // 检测风扇的通道
     }
 #endif
 
