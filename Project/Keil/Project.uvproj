@@ -407,6 +407,11 @@
               <FilePath>..\..\User\power_on.c</FilePath>
             </File>
             <File>
+              <FileName>sys_guard.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\sys_guard.c</FilePath>
+            </File>
+            <File>
               <FileName>adc.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\User\adc.c</FilePath>

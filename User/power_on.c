@@ -40,6 +40,7 @@ void power_on_handle(void)
 
     /* 等到两路都到当前上限才退出。上限会随旋钮变化，所以每轮都刷新一次。 */
     while (pwm_ch0_duty_now < pwm_duty_limit_knob || pwm_ch1_duty_now < pwm_duty_limit_knob) {
+        sys_guard_feed();    // 缓启动最多阻塞 6.6s，这里必须喂狗，否则会被看门狗咬
         knob_limit_update(); // 重新读旋钮，更新 pwm_duty_limit_knob
 
         if (flag_pwm_duty_sub) { // 缓启动期间把这个节拍丢掉，别让它攒到缓启动之后

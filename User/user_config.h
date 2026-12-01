@@ -103,6 +103,7 @@ enum FAN_STATUS
 #include "key.h"
 #include "fan.h"
 #include "power_on.h"
+#include "sys_guard.h"
 
 #include "engine.h" // 发动机
 

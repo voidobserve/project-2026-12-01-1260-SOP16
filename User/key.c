@@ -1,14 +1,5 @@
 #include "key.h"
 
-enum
-{
-    KEY_SCAN_STATUS_NONE = 0,       // 无特殊状态
-    KEY_SCAN_STATUS_TO_NOTIFY,      // 发送按键消息
-    KEY_SCAN_STATUS_TO_END_OF_SCAN, // 按键扫描结束，进行收尾处理
-};
-
-static volatile u8 key_active_cnt = 0; // 按键是否有效的计数值
-
 //=======================================================//
 // 按键扫描函数: 扫描所有注册的按键驱动
 //=======================================================//
@@ -31,13 +22,6 @@ void key_scan(void *_scan_para)
     key_scan_param->cur_scan_times = 0; // 清空扫描时间
 
     cur_key_value = key_scan_param->get_value(); // 调用用户自定义的获取键值函数
-
-    // 判断按键是否有效
-    if (cur_key_value != NO_KEY) {
-        key_active_cnt = 35; // 35*10Ms
-    } else if (key_active_cnt) {
-        key_active_cnt--;
-    }
 
     //===== 按键消抖处理
     if (cur_key_value != key_scan_param->filter_value && key_scan_param->filter_time) {
@@ -122,7 +106,7 @@ void key_scan(void *_scan_para)
             }
         } else {
             // last_key = valid_key; cur_key = valid_key, press_cnt累加用于判断long和hold
-            if (key_scan_param->press_cnt < 255) {
+            if (key_scan_param->press_cnt < KEY_PRESS_CNT_MAX) {
                 key_scan_param->press_cnt++;
             }
 

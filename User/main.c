@@ -119,13 +119,37 @@ void main(void)
     pwm_duty_limit_engine = MAX_PWM_DUTY;
 
     // ===================================================================
+    sys_guard_init(); // 启动看门狗（之后只有主循环和缓启动循环会喂狗）
+
     // 开机缓启动：阻塞到两路占空比爬到当前上限（模块内部按 13ms 一步走曲线）
     power_on_handle();
     // ===================================================================
 
     while (1) {
 #if 1
-        knob_limit_update();     // 根据当前旋钮的挡位，限制能调节到的最大的pwm占空比
+        sys_guard_feed(); // 主循环还活着：喂狗 + 清心跳（停了就会被看门狗咬）
+
+        knob_limit_update(); // 根据当前旋钮的挡位，限制能调节到的最大的pwm占空比
+
+#if KNOB_TURN_ON_ENABLE
+        /*
+            拧旋钮 = 要开灯。
+            灯被遥控器关掉之后 pwm_ch*_duty_request 是 0，而旋钮只管"上限"，0 乘任何上限还是 0，
+            用户就会觉得"灯灭了以后旋钮完全没反应，只能重新上电"。这里一旦检测到旋钮被真的转动，
+            就把被关掉的通道拉回满量程；实际亮度仍然由旋钮给出的上限决定。
+        */
+        if (knob_was_turned()) {
+            SYS_ENTER_CRITICAL();
+            if (0 == pwm_ch0_duty_request) {
+                pwm_ch0_duty_request = MAX_PWM_DUTY;
+            }
+            if (0 == pwm_ch1_duty_request) {
+                pwm_ch1_duty_request = MAX_PWM_DUTY;
+            }
+            SYS_EXIT_CRITICAL();
+        }
+#endif // KNOB_TURN_ON_ENABLE
+
         adc_temp_scan();         // 检测热敏电阻一端的电压值
         adc_fan_scan();          // 检测风扇的状态是否异常，并根据结果来限制pwm占空比
         adc_duty_limit_update(); // 设定到要调节到的脉宽 (设置adjust_duty)
@@ -150,6 +174,12 @@ void main(void)
 
         // 风扇控制：
         fan_update();
+
+        /* 每秒一次的自检（范围校验 + 重写中断使能），见 sys_guard_self_check() */
+        if (flag_sys_second) {
+            flag_sys_second = 0;
+            sys_guard_self_check();
+        }
 #endif
     }
 }

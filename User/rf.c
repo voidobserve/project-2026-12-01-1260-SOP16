@@ -15,7 +15,7 @@ volatile bit flag_rf_enable = 0;     // 标志位，是否使能rf遥控器的�
 volatile bit flag_rf_data_ready = 0; // 是否接收到了rf信号
 volatile u32 rf_raw = 0;             // 存放接收到的rf数据
 
-// 定义触摸按键的按键事件
+// 定义遥控器按键的事件（每个按键：按下/长按/持续/松手）
 enum RF_KEY_EVENT
 {
     RF_KEY_EVENT_NONE = 0,
@@ -142,8 +142,8 @@ extern u8 rf_key_id_get(void);
 volatile struct key_driver_param rf_key_param = {
     // 编译器不支持指定成员赋值的写法，会报错：
     RF_KEY_SCAN_CIRCLE_TIMES, // .scan_times 扫描频率，单位：ms
-    0, // .cur_scan_times 按键扫描频率, 单位ms，由1ms的定时器中断内累加，在key_driver_scan()中清零
-    0, // .last_key
+    0,                        // .cur_scan_times 按键扫描频率, 单位ms，由1ms的定时器中断内累加，在key_scan()中清零
+    0,                        // .last_key
 
     0,                   // .filter_value
     0,                   // .filter_cnt
@@ -153,12 +153,12 @@ volatile struct key_driver_param rf_key_param = {
     (RF_LONG_PRESS_TIME_THRESHOLD_MS + RF_HOLD_PRESS_TIME_THRESHOLD_MS) / RF_KEY_SCAN_CIRCLE_TIMES, // .hold_time
     0,                                                                                              // .press_cnt
 
-    0,                              // .click_cnt
-    0,                              // .click_delay_cnt
-    200 / RF_KEY_SCAN_CIRCLE_TIMES, // .click_delay_time
-    0,                              // .notify_value
-    KEY_TYPE_RF,                    // .key_type
-    rf_key_id_get,                  // .get_value
+    0,                                                // .click_cnt
+    0,                                                // .click_delay_cnt
+    RF_KEY_CLICK_DELAY_MS / RF_KEY_SCAN_CIRCLE_TIMES, // .click_delay_time
+    0,                                                // .notify_value
+    KEY_TYPE_RF,                                      // .key_type
+    rf_key_id_get,                                    // .get_value
 
     NO_KEY,         // .latest_key_val
     KEY_EVENT_NONE, // .latest_key_event
@@ -203,7 +203,7 @@ static u8 rf_key_id_get(void)
         } else {
             // 如果不在rf对码期间，并且遥控器的地址不一致
 
-            if (rf_remote.is_addr_valid == 0xC5) {
+            if (rf_remote.is_addr_valid == RF_ADDR_VALID_FLAG) {
                 // 如果之前存放了有效的遥控器的地址
                 // 判断遥控器类型：
                 if (1 == rf_remote.rf_remote_type && (rf_frame >> 4) == rf_remote.rf_addr) {
@@ -240,10 +240,10 @@ static u8 rf_key_id_get(void)
 }
 
 /**
- * @brief __rf_key_get_event的子函数，将按键值和 key_scan 得到的按键事件转换成触摸按键的事件
+ * @brief rf_key_event_map 的子函数：把键值和 key_scan() 得到的事件，查表换成遥控器按键的事件
  *
- * @param key_val 触摸按键键值
- * @param key_event 在key_driver_scan得到的按键事件 KEY_EVENT
+ * @param key_val 遥控器按键键值
+ * @param key_event key_scan() 得到的按键事件 KEY_EVENT
  * @param table_index 在哪个表格中进行查表，
  *                      1--在控制一路PWM遥控器对应的表格
  *                      2--控制两路PWM遥控器对应的表格
@@ -277,12 +277,12 @@ static u8 rf_key_event_map(const u8 key_val, const u8 key_event, const u8 table_
 }
 
 /**
- * @brief 将按键值和 key_scan 得到的按键事件转换成触摸按键的事件
+ * @brief 把键值和 key_scan() 得到的事件，换成遥控器按键的事件（内部区分遥控器类型）
  *          函数内部会做遥控器类型区分
  *
- * @param key_val 触摸按键键值
- * @param key_event 在key_driver_scan得到的按键事件 KEY_EVENT
- * @return u8 在 rf_key_event_table 中找到的对应的按键事件，如果没有则返回 RF_KEY_EVENT_NONE
+ * @param key_val 遥控器按键键值
+ * @param key_event key_scan() 得到的按键事件 KEY_EVENT
+ * @return u8 查到的事件，查不到返回 RF_KEY_EVENT_NONE
  */
 static u8 rf_key_event_get(const u8 key_val, const u8 key_event)
 {
@@ -302,7 +302,7 @@ static u8 rf_key_event_get(const u8 key_val, const u8 key_event)
                     如果是1+2双路PWM遥控器的对码按键
                     如果是单路PWM遥控器的对码按键
         */
-        if (rf_addr_tmp == rf_remote.rf_addr && rf_remote.is_addr_valid == 0xC5) {
+        if (rf_addr_tmp == rf_remote.rf_addr && rf_remote.is_addr_valid == RF_ADDR_VALID_FLAG) {
             // 之前存放了有效的遥控器，并且现在读到的遥控器的地址一样
             if (1 == rf_remote.rf_remote_type) {
                 // 单路PWM遥控器
@@ -327,7 +327,7 @@ static u8 rf_key_event_get(const u8 key_val, const u8 key_event)
     } // if (rf_learn_step) // 如果在对码阶段
     else {
         // 如果不在对码阶段
-        if (rf_addr_tmp == rf_remote.rf_addr && rf_remote.is_addr_valid == 0xC5) {
+        if (rf_addr_tmp == rf_remote.rf_addr && rf_remote.is_addr_valid == RF_ADDR_VALID_FLAG) {
             // 之前存放了有效的遥控器，并且现在读到的遥控器的地址一样
             if (1 == rf_remote.rf_remote_type) {
                 // 单路PWM遥控器
@@ -369,7 +369,7 @@ void rf_key_handle(void)
                     // 如果一定要长按一段时间在对码，可以加上下面的语句：
                     {
                         // 存放对码的地址
-                        rf_remote.is_addr_valid = 0xC5; // 表示记录了一个有效的按键地址
+                        rf_remote.is_addr_valid = RF_ADDR_VALID_FLAG; // 表示记录了一个有效的按键地址
                         rf_remote.rf_addr = rf_addr_tmp;
                         // 记录遥控器的类型：
                         if (RF_KEY_EVENT_ID_1_HOLD == rf_key_event) {
@@ -406,7 +406,7 @@ void rf_key_handle(void)
 
     // 如果按键地址无效，未进行对码，函数直接返回，不进行键值处理
     // 正在进行对码，不进行键值处理
-    if (0xC5 != rf_remote.is_addr_valid) /* 如果之前未进行对码，不进行键值处理 */
+    if (RF_ADDR_VALID_FLAG != rf_remote.is_addr_valid) /* 如果之前未进行对码，不进行键值处理 */
     {
         return;
     }
@@ -440,7 +440,7 @@ void rf_key_handle(void)
 
     case RF_KEY_EVENT_ID_3_PRESS: // 增加 pwm_channel_0 duty
 
-        pwm_ch0_duty_request += (PWM_DUTY_100_PERCENT * 5 / 100); // 每次调节5%
+        pwm_ch0_duty_request += RF_KEY_DUTY_STEP; // 每次调节5%
         if (pwm_ch0_duty_request > PWM_DUTY_100_PERCENT) {
             // 防止溢出
             pwm_ch0_duty_request = PWM_DUTY_100_PERCENT;
@@ -463,7 +463,7 @@ void rf_key_handle(void)
 
     case RF_KEY_EVENT_ID_4_PRESS: // 增加 pwm_channel_1 duty
 
-        pwm_ch1_duty_request += (PWM_DUTY_100_PERCENT * 5 / 100); // 每次调节5%
+        pwm_ch1_duty_request += RF_KEY_DUTY_STEP; // 每次调节5%
         if (pwm_ch1_duty_request > PWM_DUTY_100_PERCENT) {
             // 防止溢出
             pwm_ch1_duty_request = PWM_DUTY_100_PERCENT;
@@ -498,15 +498,15 @@ void rf_key_handle(void)
 
     case RF_KEY_EVENT_ID_7_PRESS: // 减小 pwm_channel_0 duty
 
-        if (pwm_ch0_duty_request >= (PWM_DUTY_100_PERCENT * 5 / 100)) // 如果当前pwm占空比大于最大占空比的5%
+        if (pwm_ch0_duty_request >= RF_KEY_DUTY_STEP) // 如果当前pwm占空比大于最大占空比的5%
         {
             // pwm_ch0_duty_request -= (pwm_duty_limit_knob * 5 / 100); // 每次调节5%（以旋钮限制的占空比为100%）
-            pwm_ch0_duty_request -= (PWM_DUTY_100_PERCENT * 5 / 100); // 每次调节5%
-            if (pwm_ch0_duty_request < (PWM_DUTY_100_PERCENT * 5 / 100)) {
+            pwm_ch0_duty_request -= RF_KEY_DUTY_STEP; // 每次调节5%
+            if (pwm_ch0_duty_request < RF_KEY_DUTY_STEP) {
                 pwm_ch0_duty_request = 0;
             }
         } else {
-            // 如果  pwm_ch0_duty_request 已经小于 最大占空比的5% (PWM_DUTY_100_PERCENT * 5 / 100)
+            // 如果  pwm_ch0_duty_request 已经小于 最大占空比的5% RF_KEY_DUTY_STEP
             pwm_ch0_duty_request = 0;
         }
 
@@ -533,14 +533,14 @@ void rf_key_handle(void)
 
     case RF_KEY_EVENT_ID_8_PRESS: // 减小 pwm_channel_1 duty
 
-        if (pwm_ch1_duty_request >= (PWM_DUTY_100_PERCENT * 5 / 100)) // 如果当前pwm占空比大于最大占空比的5%
+        if (pwm_ch1_duty_request >= RF_KEY_DUTY_STEP) // 如果当前pwm占空比大于最大占空比的5%
         {
-            pwm_ch1_duty_request -= (PWM_DUTY_100_PERCENT * 5 / 100); // 每次调节5%
-            if (pwm_ch1_duty_request < (PWM_DUTY_100_PERCENT * 5 / 100)) {
+            pwm_ch1_duty_request -= RF_KEY_DUTY_STEP; // 每次调节5%
+            if (pwm_ch1_duty_request < RF_KEY_DUTY_STEP) {
                 pwm_ch1_duty_request = 0;
             }
         } else {
-            // 如果  pwm_ch1_duty_request 已经小于 最大占空比的5% (PWM_DUTY_100_PERCENT * 5 / 100)
+            // 如果  pwm_ch1_duty_request 已经小于 最大占空比的5% RF_KEY_DUTY_STEP
             pwm_ch1_duty_request = 0;
         }
 
@@ -569,13 +569,13 @@ void rf_key_handle(void)
     // 只控制一路PWM的遥控器，在软件上是两路一起控制
     case RF_KEY_EVENT_ID_9_PRESS: // 加大 pwm_channel_0 占空比； 加大 pwm_channel_1 占空比
 
-        pwm_ch0_duty_request += (PWM_DUTY_100_PERCENT * 5 / 100); // 每次调节5%
+        pwm_ch0_duty_request += RF_KEY_DUTY_STEP; // 每次调节5%
         if (pwm_ch0_duty_request > PWM_DUTY_100_PERCENT) {
             // 防止溢出
             pwm_ch0_duty_request = PWM_DUTY_100_PERCENT;
         }
 
-        pwm_ch1_duty_request += (PWM_DUTY_100_PERCENT * 5 / 100); // 每次调节5%
+        pwm_ch1_duty_request += RF_KEY_DUTY_STEP; // 每次调节5%
         if (pwm_ch1_duty_request > PWM_DUTY_100_PERCENT) {
             // 防止溢出
             pwm_ch1_duty_request = PWM_DUTY_100_PERCENT;
@@ -588,9 +588,11 @@ void rf_key_handle(void)
     case RF_KEY_EVENT_ID_9_HOLD: // 加大 pwm_channel_0 占空比； 加大 pwm_channel_1 占空比
 
         /*
-            示例
-            长按要实现无极调节，每次检测到HOLD的时间间隔为150ms，灯光亮度范围0~6000，调节时间3s
-            每次检测到HOLD的时间间隔为 50ms ，灯光亮度范围 0~6000，调节时间3s，那么每次HOLD调节 1.6%
+            长按无极调节：
+                相邻两次 HOLD 的间隔 = RF_HOLD_PRESS_TIME_THRESHOLD_MS（150ms）
+                走完 0~100% 的总时间 = RF_ADJUST_TOTAL_TIMES_FOR_HOLD（6000ms）
+                所以每次步长 = PWM_DUTY_100_PERCENT / (6000/150) = 6000/40 = 150（约 2.5%）
+            下面直接用宏算，改上面两个宏就会自动跟着变，不用再改这里。
         */
 
         pwm_ch0_duty_request +=
@@ -618,27 +620,27 @@ void rf_key_handle(void)
 
     case RF_KEY_EVENT_ID_11_PRESS: // 减小 pwm_channel_0 占空比；减小 pwm_channel_1 占空比
 
-        if (pwm_ch0_duty_request >= (PWM_DUTY_100_PERCENT * 5 / 100)) // 如果当前pwm占空比大于最大占空比的5%
+        if (pwm_ch0_duty_request >= RF_KEY_DUTY_STEP) // 如果当前pwm占空比大于最大占空比的5%
         {
             // pwm_ch0_duty_request -= (pwm_duty_limit_knob * 5 / 100); // 每次调节5%（以旋钮限制的占空比为100%）
-            pwm_ch0_duty_request -= (PWM_DUTY_100_PERCENT * 5 / 100); // 每次调节5%
-            if (pwm_ch0_duty_request < (PWM_DUTY_100_PERCENT * 5 / 100)) {
+            pwm_ch0_duty_request -= RF_KEY_DUTY_STEP; // 每次调节5%
+            if (pwm_ch0_duty_request < RF_KEY_DUTY_STEP) {
                 pwm_ch0_duty_request = 0;
             }
         } else {
-            // 如果  pwm_ch0_duty_request 已经小于 最大占空比的5% (PWM_DUTY_100_PERCENT * 5 / 100)
+            // 如果  pwm_ch0_duty_request 已经小于 最大占空比的5% RF_KEY_DUTY_STEP
             pwm_ch0_duty_request = 0;
         }
 
-        if (pwm_ch1_duty_request >= (PWM_DUTY_100_PERCENT * 5 / 100)) // 如果当前pwm占空比大于最大占空比的5%
+        if (pwm_ch1_duty_request >= RF_KEY_DUTY_STEP) // 如果当前pwm占空比大于最大占空比的5%
         {
             // pwm_ch1_duty_request -= (pwm_duty_limit_knob * 5 / 100); // 每次调节5%（以旋钮限制的占空比为100%）
-            pwm_ch1_duty_request -= (PWM_DUTY_100_PERCENT * 5 / 100); // 每次调节5%
-            if (pwm_ch1_duty_request < (PWM_DUTY_100_PERCENT * 5 / 100)) {
+            pwm_ch1_duty_request -= RF_KEY_DUTY_STEP; // 每次调节5%
+            if (pwm_ch1_duty_request < RF_KEY_DUTY_STEP) {
                 pwm_ch1_duty_request = 0;
             }
         } else {
-            // 如果  pwm_ch1_duty_request 已经小于 最大占空比的5% (PWM_DUTY_100_PERCENT * 5 / 100)
+            // 如果  pwm_ch1_duty_request 已经小于 最大占空比的5% RF_KEY_DUTY_STEP
             pwm_ch1_duty_request = 0;
         }
 
@@ -694,32 +696,32 @@ void rf_key_handle(void)
 
     case RF_KEY_EVENT_ID_TEST_1_PRESS:
 
-        if (pwm_duty_limit_knob <= (MAX_PWM_DUTY - 500)) {
-            pwm_duty_limit_knob += 500;
+        if (pwm_duty_limit_knob <= (MAX_PWM_DUTY - RF_KEY_TEST_DUTY_STEP)) {
+            pwm_duty_limit_knob += RF_KEY_TEST_DUTY_STEP;
         }
 
         break;
 
     case RF_KEY_EVENT_ID_TEST_2_PRESS:
 
-        if (pwm_duty_limit_knob >= (0 + 500)) {
-            pwm_duty_limit_knob -= 500;
+        if (pwm_duty_limit_knob >= (0 + RF_KEY_TEST_DUTY_STEP)) {
+            pwm_duty_limit_knob -= RF_KEY_TEST_DUTY_STEP;
         }
 
         break;
 
     case RF_KEY_EVENT_ID_TEST_3_PRESS:
 
-        if (pwm_duty_limit_temp <= (MAX_PWM_DUTY - 500)) {
-            pwm_duty_limit_temp += 500;
+        if (pwm_duty_limit_temp <= (MAX_PWM_DUTY - RF_KEY_TEST_DUTY_STEP)) {
+            pwm_duty_limit_temp += RF_KEY_TEST_DUTY_STEP;
         }
 
         break;
 
     case RF_KEY_EVENT_ID_TEST_4_PRESS:
 
-        if (pwm_duty_limit_temp >= (0 + 500)) {
-            pwm_duty_limit_temp -= 500;
+        if (pwm_duty_limit_temp >= (0 + RF_KEY_TEST_DUTY_STEP)) {
+            pwm_duty_limit_temp -= RF_KEY_TEST_DUTY_STEP;
         }
 
         break;

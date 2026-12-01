@@ -1,6 +1,7 @@
 #include "timer0.h"
 
 static volatile u8 cnt_during_power_on = 0; // 开机缓启动，调节pwm占空比时，使用到的计数值
+volatile bit flag_sys_second = 0;           // 1 秒节拍，给主循环做周期自检/自愈
 
 /**
  * @brief 配置定时器TMR0，定时器默认关闭
@@ -37,6 +38,18 @@ void timer0_isr(void) interrupt TMR0_IRQn
         {
             cnt_during_power_on = 0;
             flag_power_on_tick = 1;
+        }
+
+        sys_guard_tick(); // 守护：僵死检测（主循环 200ms 没心跳就把灯拉回能亮的状态）
+
+        /* 1 秒节拍：给主循环做周期自检用（见 sys_guard_self_check） */
+        {
+            static u16 sys_ms_cnt = 0;
+            sys_ms_cnt++;
+            if (sys_ms_cnt >= 1000) {
+                sys_ms_cnt = 0;
+                flag_sys_second = 1;
+            }
         }
 
         if (rf_key_param.cur_scan_times < 255) {

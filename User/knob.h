@@ -40,7 +40,17 @@
 
 extern volatile u16 pwm_duty_limit_knob; // 存放限制的最大占空比
 
+/* ------------------------- 高温 / 干扰加固 ------------------------- */
+#define KNOB_ADC_FILTER_NUM     (4)   // ADC 滑动平均点数（高温下噪声大，单点采样不可信）
+#define KNOB_OFF_CONFIRM_TIMES  (3)   // 连续 N 次低于最低位才真正关灯（扫描 10ms → 30ms 去抖）
+#define KNOB_ADC_VAL_RELIGHT    (900) // 关灯后拧回这个读数就恢复（原来是 1245=20%，客户嫌太深）
+#define KNOB_ADC_MOVE_THRESHOLD (30)  // 判定"旋钮真的被转动"的最小变化量（约 0.7% 量程）
+#define KNOB_TURN_ON_ENABLE     (1)   // 1=拧旋钮可以把灯重新点亮（消灭"灯黑了旋钮没反应"）
+
 // 根据旋钮，限制当前的最大占空比
 void knob_limit_update(void);
+
+// 旋钮是否被真的转动过（读一次就清零），给主循环判断"用户想开灯"
+u8 knob_was_turned(void);
 
 #endif

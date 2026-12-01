@@ -19,21 +19,27 @@
     用在定时器中断，注意不能超过变量的最大值
     这里已经调试好了，不推荐再修改
 */
-#define RF_KEY_SCAN_CIRCLE_TIMES (50)
+#define RF_KEY_SCAN_CIRCLE_TIMES (10) // 按键扫描周期，单位 ms（越小越跟手，CPU 负载越高）
 /*
     按键保持窗口（超时保持）
     遥控器按住时是一帧一帧发的，一帧含帧间隔实测约 64ms；如果某个扫描周期里没收到新帧
     就立刻返回"没按键"，按键会在帧与帧之间闪断，长按/持续按下数不到。
     这里给 3 帧的窗口：窗口内即使没有新帧，也仍然认为按键按着。
-    换算：3 x 64ms ≈ 192ms，按 50ms 的扫描周期 = 3 次（扫描周期改小时次数自动变大，窗口不变）。
-    为什么不用历史工程的 4 帧/250ms：那边扫描周期是 10ms，我们是 50ms，窗口太长会让
-    press_cnt 提前涨满，把长按（750ms）和对码（900ms）的门限拉到 650ms 左右，容易误触发对码。
+    换算：3 x 64ms ≈ 192ms，按 10ms 的扫描周期 = 19 次（扫描周期改大/改小时次数自动跟着变，窗口不变）。
+    为什么不用历史工程的 4 帧/250ms：那边扫描周期也是 10ms，但窗口给到 250ms 时，
+    press_cnt 会提前涨满，把长按（750ms）和对码（900ms）的门限各拉早约 150ms，容易误触发对码。
 */
 #define RF_KEY_HOLD_TIMES               ((u16)(64 * 3 / RF_KEY_SCAN_CIRCLE_TIMES))
 #define RF_KEY_FILTER_TIMES             (0)   // 按键消抖次数
 #define RF_LONG_PRESS_TIME_THRESHOLD_MS (750) // 长按时间阈值（单位：ms）
 #define RF_HOLD_PRESS_TIME_THRESHOLD_MS                                                                                \
     (150) // 长按持续(不松手)的时间阈值(单位：ms)，每隔 xx 时间认为有一次长按持续事件
+
+#define RF_KEY_CLICK_DELAY_MS    (200) // 抬起后等"连击"的时间，单位 ms（超过就判定单击）
+#define RF_KEY_DUTY_STEP_PERCENT (5)   // 遥控器每按一次调节多少个百分点
+#define RF_KEY_DUTY_STEP         ((u16)(PWM_DUTY_100_PERCENT * RF_KEY_DUTY_STEP_PERCENT / 100)) // 换算成占空比步长
+#define RF_KEY_TEST_DUTY_STEP    (500)  // 测试按键 13/15/16/17 的调节步长
+#define RF_ADDR_VALID_FLAG       (0xC5) // 遥控器地址"已记录"的标记值
 
 #define RF_ADJUST_TOTAL_TIMES_FOR_HOLD (6000) // 长按调节亮度的总时间（从0%占空比 调节到 100%占空比的时间），单位：ms
 #define RF_LEARN_TIMES                 ((u16)60000) // 每次上电后，可以进行对码的时间，单位：ms

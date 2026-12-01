@@ -3,7 +3,8 @@
 
 #include "user_config.h"
 
-#define NO_KEY (255) // 无效按键的键值
+#define NO_KEY            (255) // 无效按键的键值
+#define KEY_PRESS_CNT_MAX (255) // press_cnt 的上限（u8，别让它回绕）
 
 enum KEY_EVENT
 {
@@ -24,7 +25,7 @@ enum KEY_TYPE
 typedef struct key_driver_param
 {
     const u8 scan_times;        // 按键扫描频率, 单位ms
-    volatile u8 cur_scan_times; // 按键扫描频率, 单位ms，由1ms的定时器中断内累加，在key_driver_scan()中清零
+    volatile u8 cur_scan_times; // 按键扫描频率, 单位ms，由1ms的定时器中断内累加，在key_scan()中清零
     volatile u8 last_key;       // 存放上一次调用get_value()之后得到的按键值
 
     //== 用于消抖类参数 ==//
