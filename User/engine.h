@@ -1,5 +1,5 @@
-#ifndef __ENGINE_H__
-#define __ENGINE_H__
+#ifndef __APP_ENGINE_H__
+#define __APP_ENGINE_H__
 
 #include "include.h"
 #include "my_config.h"

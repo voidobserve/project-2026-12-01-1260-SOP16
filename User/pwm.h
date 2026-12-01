@@ -1,5 +1,5 @@
-#ifndef _PWM_H
-#define _PWM_H
+#ifndef __APP_PWM_H__
+#define __APP_PWM_H__
 
 #include "my_config.h"
 #include "include.h"

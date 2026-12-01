@@ -1,5 +1,5 @@
-#ifndef _ADC_H
-#define _ADC_H
+#ifndef __APP_ADC_H__
+#define __APP_ADC_H__
 
 #include <stdio.h>
 #include <include.h>

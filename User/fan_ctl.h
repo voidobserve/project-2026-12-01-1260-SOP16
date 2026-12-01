@@ -1,5 +1,5 @@
-#ifndef __FAN_CTL_H
-#define __FAN_CTL_H
+#ifndef __APP_FAN_CTL_H__
+#define __APP_FAN_CTL_H__
 
 #include "my_config.h"
 

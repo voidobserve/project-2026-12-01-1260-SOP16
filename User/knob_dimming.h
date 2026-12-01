@@ -1,5 +1,5 @@
-#ifndef __KNOB_DIMMING_H
-#define __KNOB_DIMMING_H
+#ifndef __APP_KNOB_DIMMING_H__
+#define __APP_KNOB_DIMMING_H__
 // 旋钮调光头文件
 
 #include "my_config.h"

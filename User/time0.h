@@ -1,5 +1,5 @@
-#ifndef _TIME0_H
-#define _TIME0_H
+#ifndef __APP_TIME0_H__
+#define __APP_TIME0_H__
 
 #include "include.h"
 

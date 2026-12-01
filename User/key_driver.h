@@ -1,5 +1,5 @@
-#ifndef __KEY_DRIVER_H
-#define __KEY_DRIVER_H
+#ifndef __APP_KEY_DRIVER_H__
+#define __APP_KEY_DRIVER_H__
 
 #include "my_config.h"
 

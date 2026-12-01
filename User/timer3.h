@@ -1,5 +1,5 @@
-#ifndef __TIMER3_H__
-#define __TIMER3_H__
+#ifndef __APP_TIMER3_H__
+#define __APP_TIMER3_H__
 
 #include "my_config.h"
 

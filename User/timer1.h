@@ -1,5 +1,5 @@
-#ifndef __TIMER1_H
-#define __TIMER1_H
+#ifndef __APP_TIMER1_H__
+#define __APP_TIMER1_H__
 
 #include "include.h"
 
