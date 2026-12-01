@@ -1,0 +1,10 @@
+# 文本文件统一由 git 自动识别，检出时按各平台换行符规范化，
+# 避免"整文件换行符差异"淹没真正的代码改动。
+* text=auto
+
+# 二进制/压缩包不要做换行转换
+*.png binary
+*.jpg binary
+*.pdf binary
+*.zip binary
+*.7z binary

@@ -1,0 +1,32 @@
+{
+    // C语言文件的特定设置
+    "[c]": {
+        // 设置缩进大小
+        "editor.tabSize": 4,
+        // "editor.detectIndentation":true,
+        // 与 .clang-format 的 UseTab: Never 保持一致，必须插空格
+        "editor.insertSpaces": true,
+        // 在第120列显示标尺，与 .clang-format 的 ColumnLimit: 120 保持一致
+        "editor.rulers": [
+            120
+        ],
+        // 保存文件时自动格式化
+        "editor.formatOnSave": false,
+    },
+    // C++语言文件的特定设置（与C语言类似）
+    "[cpp]": {
+        // 设置缩进大小
+        "editor.tabSize": 4,
+        // 与 .clang-format 的 UseTab: Never 保持一致，必须插空格
+        "editor.insertSpaces": true,
+        // 在第120列显示标尺，与 .clang-format 的 ColumnLimit: 120 保持一致
+        "editor.rulers": [
+            120
+        ],
+        // 保存文件时自动格式化
+        "editor.formatOnSave": false,
+    },
+    // clang-format配置
+    "C_Cpp.formatting": "clangFormat", // 使用 clang-format 进行格式化
+    "Codegeex.RepoIndex": true,
+}
