@@ -34,10 +34,17 @@ extern bit sys_ea_bak; // 进入临界区前的总中断状态
 #define DEMO_BENCH_MODE (1)
 
 #if DEMO_BENCH_MODE
-#define DEMO_BYPASS_KNOB_LIMIT   (1) // 旁路旋钮限幅
-#define DEMO_BYPASS_TEMP_LIMIT   (1) // 旁路温度保护
-#define DEMO_BYPASS_FAN_LIMIT    (1) // 旁路风扇保护
-#define DEMO_BYPASS_ENGINE_LIMIT (1) // 旁路发动机降功率（只旁路效果，不碰检测）
+#define DEMO_BYPASS_KNOB_LIMIT   (0) // 旁路旋钮限幅（1=只在裸板上用，样机测试要保护动作真生效）
+#define DEMO_BYPASS_TEMP_LIMIT   (0) // 旁路温度保护（1=只在裸板上用）
+#define DEMO_BYPASS_FAN_LIMIT    (0) // 旁路风扇保护（1=只在裸板上用）
+#define DEMO_BYPASS_ENGINE_LIMIT (0) // 旁路发动机降功率（1=只在裸板上用，只旁路效果不碰检测）
+
+/*
+    故障注入：每隔一段时间故意写坏寄存器/变量/停喂狗，看自恢复能不能救回来。
+    默认 0；裸板验证自恢复时改成 1（和上面四个旁路子开关互不影响）。
+*/
+#define DEMO_FAULT_INJECT   (0)
+#define DEMO_FAULT_PERIOD_S (10) // 每 N 秒注入一种故障，4 种循环
 #endif
 
 #define USE_MY_DEBUG 1 // 1=打开串口打印（只用于 demo 板调试；量产必须改回 0）
@@ -121,6 +128,7 @@ enum FAN_STATUS
 #include "sys_guard.h"
 #include "sys_retain.h"
 #include "dbg.h"
+#include "demo_fault.h"
 
 #include "engine.h" // 发动机
 

@@ -422,6 +422,11 @@
               <FilePath>..\..\User\dbg.c</FilePath>
             </File>
             <File>
+              <FileName>demo_fault.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\demo_fault.c</FilePath>
+            </File>
+            <File>
               <FileName>adc.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\User\adc.c</FilePath>

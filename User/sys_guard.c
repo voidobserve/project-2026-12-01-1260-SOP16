@@ -38,6 +38,12 @@ void sys_guard_init(void)
 
 void sys_guard_feed(void)
 {
+#if (DEMO_BENCH_MODE && DEMO_FAULT_INJECT)
+    if (0 == demo_fi_feed_enable) {
+        return; // 故障注入 kind=3：故意不喂狗，等着被咬
+    }
+#endif
+
     sys_guard_hb_ms = 0; // 主循环还活着
 #if SYS_GUARD_WDT_ENABLE
     WDT_KEY = WDT_KEY_VAL(0xAA); // 喂狗并清 pending

@@ -258,6 +258,8 @@ void main(void)
             st.lamp_on = (0 != pwm_ch0_duty_request) ? 1 : 0;
             sys_retain_save(&st);
 
+            demo_fault_inject(); // 故障注入（DEMO_FAULT_INJECT=0 时是空函数）
+
 #if USE_MY_DEBUG
             dbg_periodic_report(); // 每秒一行：旋钮/温度/风扇/发动机 + 守护计数
 #endif
