@@ -2,7 +2,7 @@
 #include "user_config.h"
 #include <stdio.h>
 
-volatile bit demo_fi_feed_enable = 1; // 1 = 正常喂狗；0 = 故意不喂（kind=3 用）
+volatile u8 demo_fi_feed_enable = 1; // 1 = 正常喂狗；0 = 故意不喂（kind=3 用）
 
 #if (DEMO_BENCH_MODE && DEMO_FAULT_INJECT)
 
@@ -31,10 +31,10 @@ void demo_fault_inject(void)
         __DisableIRQ(TMR1_IRQn); // 过热 5 分钟计时
         break;
 
-    case 2: // 把占空比变量写成越界值
+    case 2: // 把"期望占空比"写成越界值（只有遥控器会改它，不会像 target 那样被主循环每秒重算覆盖）
         printf("FI: kind=2 variable\n");
-        pwm_ch0_duty_target = 0xFFFF;
-        pwm_ch1_duty_target = 0xFFFF;
+        pwm_ch0_duty_request = 0xFFFF;
+        pwm_ch1_duty_request = 0xFFFF;
         break;
 
     default: // 停止喂狗：先触发僵死自救，再看门狗复位

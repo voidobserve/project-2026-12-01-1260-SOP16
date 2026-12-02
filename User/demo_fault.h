@@ -22,6 +22,6 @@
 void demo_fault_inject(void);
 
 /* 0 = 停止喂狗（kind=3 注入后置 0，靠看门狗复位恢复）。复位后由启动代码清回 1。 */
-extern volatile bit demo_fi_feed_enable;
+extern volatile u8 demo_fi_feed_enable;
 
 #endif

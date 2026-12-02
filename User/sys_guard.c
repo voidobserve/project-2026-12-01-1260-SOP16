@@ -121,38 +121,50 @@ void sys_guard_self_check(void)
     }
     if (pwm_ch1_duty_request > MAX_PWM_DUTY) {
         pwm_ch1_duty_request = MAX_PWM_DUTY;
+        clamped = 1;
     }
     if (pwm_ch0_duty_target > MAX_PWM_DUTY) {
         pwm_ch0_duty_target = MAX_PWM_DUTY;
+        clamped = 1;
     }
     if (pwm_ch1_duty_target > MAX_PWM_DUTY) {
         pwm_ch1_duty_target = MAX_PWM_DUTY;
+        clamped = 1;
     }
     if (pwm_duty_limit_knob > MAX_PWM_DUTY) {
         pwm_duty_limit_knob = MAX_PWM_DUTY;
+        clamped = 1;
     }
     if (pwm_duty_limit_temp > MAX_PWM_DUTY) {
         pwm_duty_limit_temp = MAX_PWM_DUTY;
+        clamped = 1;
     }
     if (pwm_duty_limit_fan > MAX_PWM_DUTY) {
         pwm_duty_limit_fan = MAX_PWM_DUTY;
+        clamped = 1;
     }
     if (pwm_duty_limit_engine > MAX_PWM_DUTY) {
         pwm_duty_limit_engine = MAX_PWM_DUTY;
+        clamped = 1;
     }
 
     /* 2) 不变量校验：主循环算出来的 target 不可能超过 limit（target = request x limit / MAX），
           超了说明变量被改坏，直接钳回去。 */
     if (0 == pwm_duty_limit_knob) {
         // 旋钮关到底：目标必须是 0（不变量 target <= limit 才成立）
+        if (0 != pwm_ch0_duty_target || 0 != pwm_ch1_duty_target) {
+            clamped = 1;
+        }
         pwm_ch0_duty_target = 0;
         pwm_ch1_duty_target = 0;
     } else {
         if (pwm_ch0_duty_target > pwm_duty_limit_knob) {
             pwm_ch0_duty_target = pwm_duty_limit_knob;
+            clamped = 1;
         }
         if (pwm_ch1_duty_target > pwm_duty_limit_knob) {
             pwm_ch1_duty_target = pwm_duty_limit_knob;
+            clamped = 1;
         }
     }
 
