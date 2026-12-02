@@ -46,6 +46,13 @@ void main(void)
     // 看门狗默认打开, 复位时间2s
     // 关闭看门狗 (如需配置看门狗请查看“WDT\WDT_Reset”示例)
 
+    /*
+        ★ 第一件事：锁存"上次复位是不是看门狗咬的"。
+        后面任何写 WDT_KEY 的操作（下面关狗的 0xDD、改预分频、喂狗的 0xAA）
+        都可能把这个标记清掉，所以必须赶在它们之前读。
+    */
+    sys_guard_latch_reset_cause();
+
     // 关闭看门狗（真正的启动在 sys_guard_init() 里，配置见 sys_guard.h）
     WDT_KEY = WDT_KEY_VAL(0xDD);
 

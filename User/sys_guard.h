@@ -42,7 +42,10 @@ void sys_guard_feed(void);
 /* 放在 timer0 的 1ms 中断里：僵死检测 + 把灯拉回能亮的状态 */
 void sys_guard_tick(void);
 
-/* 上电读一次：上次是不是看门狗复位（读后清标记）。返回 1 = 是 */
+/* 锁存"上次是不是看门狗复位" —— 必须在 main() 第一句调用（早于任何写 WDT 的操作） */
+void sys_guard_latch_reset_cause(void);
+
+/* 返回锁存结果：1 = 上次是看门狗复位 */
 u8 sys_guard_check_reset_cause(void);
 
 /* 每秒一次：变量范围/不变量校验 + 端口寄存器自检 + 重写中断使能位 */

@@ -13,6 +13,28 @@ volatile u8 sg_port_fix_cnt = 0; // 端口/外设寄存器被改坏并修回来�
 volatile u8 sg_clamp_cnt = 0;    // 变量越界被钳位的次数
 volatile u8 sg_ea_lost_cnt = 0;  // 在主循环里发现总中断被关掉的次数
 
+/*
+    锁存"上次复位是不是看门狗咬的"。
+
+    ★ 必须在 main() 的第一句调用 —— 任何写 WDT_KEY 的操作（包括关狗的 0xDD、
+      改预分频的整字节写 WDT_CON、喂狗的 0xAA）都可能把这个标记清掉。
+      调用多次是安全的（只锁存一次）。
+*/
+void sys_guard_latch_reset_cause(void)
+{
+    static bit latched = 0;
+
+    if (latched) {
+        return;
+    }
+#if SYS_GUARD_WDT_ENABLE
+    sys_guard_wdt_reset_flag = (0 != (WDT_CON & WDT_OVER_FLAG(0x01))) ? 1 : 0;
+#else
+    sys_guard_wdt_reset_flag = 0;
+#endif
+    latched = 1;
+}
+
 u8 sys_guard_check_reset_cause(void)
 {
     return sys_guard_wdt_reset_flag;
@@ -20,10 +42,10 @@ u8 sys_guard_check_reset_cause(void)
 
 void sys_guard_init(void)
 {
-#if SYS_GUARD_WDT_ENABLE
-    /* 第一步就把"上次是不是看门狗复位"记下来：下面写 0xAA 喂狗会把这个标记清掉 */
-    sys_guard_wdt_reset_flag = (0 != (WDT_CON & WDT_OVER_FLAG(0x01))) ? 1 : 0;
+    /* 兜底：万一 main 忘了第一句调用，这里再锁存一次（此时可能已被 0xDD 清掉，但聊胜于无） */
+    sys_guard_latch_reset_cause();
 
+#if SYS_GUARD_WDT_ENABLE
     /*
         配置顺序按原厂手册：先写 0x55 才允许改预分频，再写 CON，最后写 0xCC 启动。
         WDT 的时钟是独立的 32K，不是 HIRC，所以温漂/主时钟跑飞都不影响它。
@@ -146,9 +168,7 @@ void sys_guard_self_check(void)
     if ((P0_MD0 & (0x03 << 4)) != (0x01 << 4)) {
         P0_MD0 = (P0_MD0 & ~(0x03 << 4)) | (0x01 << 4);
     }
-    if (GPIO_FOUT_AF_FUNC != FOUT_S02) {
-        FOUT_S02 = GPIO_FOUT_AF_FUNC;
-    }
+    FOUT_S02 = GPIO_FOUT_AF_FUNC; // 只写寄存器：无条件刷新，不读回比对
 #endif
 
     /* 5) 重写中断使能位：干扰可能把 IE 里某一位打掉，那个中断就再也不来了。

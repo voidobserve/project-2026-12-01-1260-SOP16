@@ -215,8 +215,9 @@ u8 pwm_pin_state_check(void)
     /*
         自检修复位图：哪一处被改坏过、被修回来，就在对应位置 1。
         串口每秒打印一次，用来定位"到底哪一项和驱动实际状态对不上"。
-            bit0=P16 模式  bit1=FOUT_S16  bit2=P15 模式  bit3=FOUT_S15
-            bit4=P14 模式  bit5=FOUT_S14  bit6=P14 电平  bit7=PWM 使能位
+            bit0=P16 模式  bit2=P15 模式  bit4=P14 模式
+            bit6=P14 电平  bit7=PWM 使能位
+            （FOUT_S14/15/16 是只写寄存器，只能无条件刷新，不做比对也不计入位图）
     */
     pwm_fix_mask = 0;
 
@@ -238,11 +239,11 @@ u8 pwm_pin_state_check(void)
             fix++;
             pwm_fix_mask |= 0x01;
         }
-        if (GPIO_FOUT_STMR0_PWMOUT != FOUT_S16) {
-            FOUT_S16 = GPIO_FOUT_STMR0_PWMOUT;
-            fix++;
-            pwm_fix_mask |= 0x02;
-        }
+        /*
+            FOUT_S1x 是**只写**寄存器（厂商代码只写不读，实测写 0x09/0x0A 后读回恒为 0），
+            所以不能读回比对，只能定期无条件重写一遍 —— 这也正是抗干扰要做的"寄存器定期刷新"。
+        */
+        FOUT_S16 = GPIO_FOUT_STMR0_PWMOUT;
     }
 
     if (0 != d1) {
@@ -252,11 +253,7 @@ u8 pwm_pin_state_check(void)
             fix++;
             pwm_fix_mask |= 0x04;
         }
-        if (GPIO_FOUT_STMR1_PWMOUT != FOUT_S15) {
-            FOUT_S15 = GPIO_FOUT_STMR1_PWMOUT;
-            fix++;
-            pwm_fix_mask |= 0x08;
-        }
+        FOUT_S15 = GPIO_FOUT_STMR1_PWMOUT; // 只写寄存器：无条件刷新
     }
 
     /* P14（16 脚）：无功能，固定输出低电平（与占空比无关，始终检查） */
@@ -265,11 +262,7 @@ u8 pwm_pin_state_check(void)
         fix++;
         pwm_fix_mask |= 0x10;
     }
-    if (GPIO_FOUT_AF_FUNC != FOUT_S14) {
-        FOUT_S14 = GPIO_FOUT_AF_FUNC;
-        fix++;
-        pwm_fix_mask |= 0x20;
-    }
+    FOUT_S14 = GPIO_FOUT_AF_FUNC; // 只写寄存器：无条件刷新
     if (0 != P14) {
         P14 = 0;
         fix++;
