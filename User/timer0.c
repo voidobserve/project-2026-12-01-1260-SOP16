@@ -28,9 +28,7 @@ void timer0_isr(void) interrupt TMR0_IRQn
     // 进入中断设置IP，不可删除
     __IRQnIPnPush(TMR0_IRQn);
 
-    if (timer0_isr_cnt < 65535) {
-        timer0_isr_cnt++; // 中断存活计数：干扰把使能位打掉时它会停
-    }
+    timer0_isr_cnt++; // 自然回绕即可：u16 差分算增量本来就对回绕安全
 
     // ---------------- 用户函数处理 -------------------
 

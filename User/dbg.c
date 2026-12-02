@@ -113,6 +113,10 @@ void dbg_periodic_report(void)
     printf(" rq=%u/%u bsy=%u\n", (u16)req0, (u16)req1, (u16)flag_power_on_busy);
     printf(" hd=%u pt=%u cl=%u ea=%u\n", (u16)sys_guard_hang_cnt, (u16)sg_port_fix_cnt, (u16)sg_clamp_cnt,
            (u16)sg_ea_lost_cnt);
+    /* 自检一直在修什么？把被检寄存器原样打出来，对照期望值就知道是哪一处不一致
+       期望：md=15 f14=00 f15=09 f16=0A cn=03 pw=03 */
+    printf(" reg md=%02X f14=%02X f15=%02X\n", (u16)(P1_MD1 & 0x3F), (u16)FOUT_S14, (u16)FOUT_S15);
+    printf("     f16=%02X cn=%02X pw=%02X\n", (u16)FOUT_S16, (u16)STMR_CNTEN, (u16)STMR_PWMEN);
     printf(" adc k=%u t=%u f=%u\n", (u16)adc_knob_raw, (u16)adc_temp_raw, (u16)adc_fan_raw);
 }
 
