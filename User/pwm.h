@@ -49,6 +49,7 @@ void pwm_ch0_duty_set(u16 channel_duty);
 
 /* 端口与外设寄存器自检：读回比对，被干扰改坏就重写（每秒调用一次） */
 u8 pwm_pin_state_check(void);
+extern volatile u8 pwm_fix_mask; // 自检修复位图（调试用）
 void pwm_ch1_duty_set(u16 channel_duty);
 
 u16 pwm_duty_target_get(u16 pwm_adjust_duty);

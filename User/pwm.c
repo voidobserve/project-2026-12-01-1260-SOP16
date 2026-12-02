@@ -204,45 +204,21 @@ u16 pwm_duty_target_get(u16 pwm_adjust_duty)
     一旦坏了，表现就是"灯灭了、而且怎么调都不亮，只能重新上电"。
     这里先读回比对，只有真的不对才重写，避免每秒无谓写寄存器带来毛刺。
 */
+volatile u8 pwm_fix_mask = 0; // 自检每次修了哪几处（位图），串口打印用
+
 u8 pwm_pin_state_check(void)
 {
     u16 d0;
     u16 d1;
     u8 fix = 0;
 
-    /* ch0 输出脚 P16（14 脚）：输出模式 + STMR0 PWM 输出功能 */
-    if ((P1_MD1 & GPIO_P16_MODE_SEL(0x03)) != GPIO_P16_MODE_SEL(0x01)) {
-        P1_MD1 = (P1_MD1 & ~GPIO_P16_MODE_SEL(0x03)) | GPIO_P16_MODE_SEL(0x01);
-        fix++;
-    }
-    if (GPIO_FOUT_STMR0_PWMOUT != FOUT_S16) {
-        FOUT_S16 = GPIO_FOUT_STMR0_PWMOUT;
-        fix++;
-    }
-
-    /* ch1 输出脚 P15（15 脚）：输出模式 + STMR1 PWM 输出功能 */
-    if ((P1_MD1 & GPIO_P15_MODE_SEL(0x03)) != GPIO_P15_MODE_SEL(0x01)) {
-        P1_MD1 = (P1_MD1 & ~GPIO_P15_MODE_SEL(0x03)) | GPIO_P15_MODE_SEL(0x01);
-        fix++;
-    }
-    if (GPIO_FOUT_STMR1_PWMOUT != FOUT_S15) {
-        FOUT_S15 = GPIO_FOUT_STMR1_PWMOUT;
-        fix++;
-    }
-
-    /* P14（16 脚）：无功能，固定输出低电平 */
-    if ((P1_MD1 & GPIO_P14_MODE_SEL(0x03)) != GPIO_P14_MODE_SEL(0x01)) {
-        P1_MD1 = (P1_MD1 & ~GPIO_P14_MODE_SEL(0x03)) | GPIO_P14_MODE_SEL(0x01);
-        fix++;
-    }
-    if (GPIO_FOUT_AF_FUNC != FOUT_S14) {
-        FOUT_S14 = GPIO_FOUT_AF_FUNC;
-        fix++;
-    }
-    if (0 != P14) {
-        P14 = 0;
-        fix++;
-    }
+    /*
+        自检修复位图：哪一处被改坏过、被修回来，就在对应位置 1。
+        串口每秒打印一次，用来定位"到底哪一项和驱动实际状态对不上"。
+            bit0=P16 模式  bit1=FOUT_S16  bit2=P15 模式  bit3=FOUT_S15
+            bit4=P14 模式  bit5=FOUT_S14  bit6=P14 电平  bit7=PWM 使能位
+    */
+    pwm_fix_mask = 0;
 
     /* 整块读当前占空比：这两路由 timer2 的中断在改，非原子读会读到撕裂值 */
     SYS_ENTER_CRITICAL();
@@ -251,27 +227,78 @@ u8 pwm_pin_state_check(void)
     SYS_EXIT_CRITICAL();
 
     /*
-        只在 now != 0 时才去使能 PWM —— now == 0 时 timer2 是故意把通道 disable 掉的，
-        这里如果无脑使能，会和 timer2 对着干（每 2ms 关回去）。
+        注意：占空比为 0 时通道是被**故意**关掉的（timer2 会调 pwm_chx_disable()：
+        FOUT 切回 AF、引脚输出高电平关灯）。这种情况下不能按"PWM 输出"去比对，
+        否则自检会和驱动每秒钟对着干一次 —— 所以下面所有检查都以 d0/d1 != 0 为前提。
     */
+    if (0 != d0) {
+        /* ch0 输出脚 P16（14 脚）：输出模式 + STMR0 PWM 输出功能 */
+        if ((P1_MD1 & GPIO_P16_MODE_SEL(0x03)) != GPIO_P16_MODE_SEL(0x01)) {
+            P1_MD1 = (P1_MD1 & ~GPIO_P16_MODE_SEL(0x03)) | GPIO_P16_MODE_SEL(0x01);
+            fix++;
+            pwm_fix_mask |= 0x01;
+        }
+        if (GPIO_FOUT_STMR0_PWMOUT != FOUT_S16) {
+            FOUT_S16 = GPIO_FOUT_STMR0_PWMOUT;
+            fix++;
+            pwm_fix_mask |= 0x02;
+        }
+    }
+
+    if (0 != d1) {
+        /* ch1 输出脚 P15（15 脚）：输出模式 + STMR1 PWM 输出功能 */
+        if ((P1_MD1 & GPIO_P15_MODE_SEL(0x03)) != GPIO_P15_MODE_SEL(0x01)) {
+            P1_MD1 = (P1_MD1 & ~GPIO_P15_MODE_SEL(0x03)) | GPIO_P15_MODE_SEL(0x01);
+            fix++;
+            pwm_fix_mask |= 0x04;
+        }
+        if (GPIO_FOUT_STMR1_PWMOUT != FOUT_S15) {
+            FOUT_S15 = GPIO_FOUT_STMR1_PWMOUT;
+            fix++;
+            pwm_fix_mask |= 0x08;
+        }
+    }
+
+    /* P14（16 脚）：无功能，固定输出低电平（与占空比无关，始终检查） */
+    if ((P1_MD1 & GPIO_P14_MODE_SEL(0x03)) != GPIO_P14_MODE_SEL(0x01)) {
+        P1_MD1 = (P1_MD1 & ~GPIO_P14_MODE_SEL(0x03)) | GPIO_P14_MODE_SEL(0x01);
+        fix++;
+        pwm_fix_mask |= 0x10;
+    }
+    if (GPIO_FOUT_AF_FUNC != FOUT_S14) {
+        FOUT_S14 = GPIO_FOUT_AF_FUNC;
+        fix++;
+        pwm_fix_mask |= 0x20;
+    }
+    if (0 != P14) {
+        P14 = 0;
+        fix++;
+        pwm_fix_mask |= 0x40;
+    }
+
+    /* PWM 使能位：也只在有占空比时才要求使能 */
     if (0 != d0) {
         if (0 == (STMR_CNTEN & STMR_0_CNT_EN(0x1))) {
             STMR_CNTEN |= STMR_0_CNT_EN(0x1);
             fix++;
+            pwm_fix_mask |= 0x80;
         }
         if (0 == (STMR_PWMEN & STMR_0_PWM_EN(0x1))) {
             STMR_PWMEN |= STMR_0_PWM_EN(0x1);
             fix++;
+            pwm_fix_mask |= 0x80;
         }
     }
     if (0 != d1) {
         if (0 == (STMR_CNTEN & STMR_1_CNT_EN(0x1))) {
             STMR_CNTEN |= STMR_1_CNT_EN(0x1);
             fix++;
+            pwm_fix_mask |= 0x80;
         }
         if (0 == (STMR_PWMEN & STMR_1_PWM_EN(0x1))) {
             STMR_PWMEN |= STMR_1_PWM_EN(0x1);
             fix++;
+            pwm_fix_mask |= 0x80;
         }
     }
 
