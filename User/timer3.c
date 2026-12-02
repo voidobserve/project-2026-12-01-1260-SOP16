@@ -1,6 +1,8 @@
 #include "user_config.h"
 #include "timer3.h"
 
+volatile u16 timer3_isr_cnt = 0; // 中断存活计数（串口打印用）
+
 /*
     将 timer3 配置为每 935us 产生一次中断的定时器
     935us == 0.000935s，转换成频率：
@@ -27,6 +29,10 @@ void timer3_isr(void) interrupt TMR3_IRQn
 {
     // 进入中断设置IP，不可删除
     __IRQnIPnPush(TMR3_IRQn);
+
+    if (timer3_isr_cnt < 65535) {
+        timer3_isr_cnt++; // 中断存活计数：干扰把使能位打掉时它会停
+    }
 
     // ---------------- 用户函数处理 -------------------
     if (0 == (TMR3_CONH & TMR_PRD_PND(0x1))) {

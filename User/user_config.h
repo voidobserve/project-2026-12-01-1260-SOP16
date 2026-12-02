@@ -25,7 +25,22 @@ extern bit sys_ea_bak; // 进入临界区前的总中断状态
     } while (0)
 
 // MY_DEBUG:
-#define USE_MY_DEBUG 0 // 是否使用打印调试
+/*
+    DEMO_BENCH_MODE：demo 板专用（裸板时旋钮/温度/风扇/发动机四路模拟输入全部悬空，
+    读数全是噪声，会把保护动作全部触发，日志也就没法看）。
+    打开后：四路保护动作全部旁路（limit 强制满量程），只保留守护、自愈、串口打印。
+    ★ 只旁路"保护效果"，发动机检测的算法和 timer3 时间片一行不动；量产必须改成 0。
+*/
+#define DEMO_BENCH_MODE (1)
+
+#if DEMO_BENCH_MODE
+#define DEMO_BYPASS_KNOB_LIMIT   (1) // 旁路旋钮限幅
+#define DEMO_BYPASS_TEMP_LIMIT   (1) // 旁路温度保护
+#define DEMO_BYPASS_FAN_LIMIT    (1) // 旁路风扇保护
+#define DEMO_BYPASS_ENGINE_LIMIT (1) // 旁路发动机降功率（只旁路效果，不碰检测）
+#endif
+
+#define USE_MY_DEBUG 1 // 1=打开串口打印（只用于 demo 板调试；量产必须改回 0）
 
 // MY_DEBUG:
 /*
@@ -104,6 +119,8 @@ enum FAN_STATUS
 #include "fan.h"
 #include "power_on.h"
 #include "sys_guard.h"
+#include "sys_retain.h"
+#include "dbg.h"
 
 #include "engine.h" // 发动机
 

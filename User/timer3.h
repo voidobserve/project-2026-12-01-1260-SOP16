@@ -5,4 +5,6 @@
 
 void timer3_config(void);
 
+extern volatile u16 timer3_isr_cnt; // 中断存活计数（串口打印用）
+
 #endif

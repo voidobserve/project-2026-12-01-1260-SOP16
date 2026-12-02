@@ -105,22 +105,86 @@ void adc_channel_select(u8 adc_sel_pin)
                 ADC_EN(0x1);        // 使能adc
 }
 
-// 从引脚上采集滤波后的电压值,函数内部会将采集到的ad转换成对应的电压值
-u32 adc_get_temp_voltage_mv(void)
+/* ------------------------- 高温/抗干扰加固 ------------------------- */
+#define ADC_SLOW_CH_FILTER_NUM (4) // 温度、风扇通道的滑动平均点数（4 次扫描约 1 秒窗口）
+/* mV 门限 -> AD 码值门限：与原来的 code*12/10 互为逆运算，且是编译期常量 */
+#define ADC_SLOW_CH_UNMEASURED (0xFFFF) // 尚未测到有效值（ADC 上电后约 9.35ms 内 raw 还是 0）
+#define ADC_MV_TO_CODE(mv)     ((u16)((u32)(mv) * 10UL / 12UL))
+
+/*
+    温度通道：4 点平均
+    高温下 ADC 噪声明显变大，单点采样容易误触发降功率；热惯性是分钟级，1 秒窗口绰绰有余。
+    第一次调用时用当前值铺满历史，避免"历史全是 0 -> 平均偏低 -> 被误判成高温"。
+*/
+static u16 temp_code_filtered(void)
 {
-    u16 adc_raw; // 8 脚热敏电阻分压后的 AD 原始码
+    static u16 hist[ADC_SLOW_CH_FILTER_NUM];
+    static u8 idx = 0;
+    static bit inited = 0;
+    u16 v;
+    u16 sum = 0;
+    u8 i;
 
     SYS_ENTER_CRITICAL(); // ADC 中断会改写它，u16 必须整块读
-    adc_raw = adc_temp_raw;
+    v = adc_temp_raw;
     SYS_EXIT_CRITICAL();
 
-    return (u32)adc_raw * 12 / 10;
+    if (0 == inited) {
+        for (i = 0; i < ADC_SLOW_CH_FILTER_NUM; i++) {
+            hist[i] = v;
+        }
+        inited = 1;
+        return v;
+    }
+
+    hist[idx] = v;
+    idx++;
+    if (idx >= ADC_SLOW_CH_FILTER_NUM) {
+        idx = 0;
+    }
+    for (i = 0; i < ADC_SLOW_CH_FILTER_NUM; i++) {
+        sum += hist[i];
+    }
+    return sum / ADC_SLOW_CH_FILTER_NUM;
 }
 
+/* 风扇通道：同样的 4 点平均（风扇状态本来就要多拍确认，这里只把单点毛刺滤掉） */
+static u16 fan_code_filtered(void)
+{
+    static u16 hist[ADC_SLOW_CH_FILTER_NUM];
+    static u8 idx = 0;
+    static bit inited = 0;
+    u16 v;
+    u16 sum = 0;
+    u8 i;
+
+    SYS_ENTER_CRITICAL();
+    v = adc_fan_raw;
+    SYS_EXIT_CRITICAL();
+
+    if (0 == inited) {
+        for (i = 0; i < ADC_SLOW_CH_FILTER_NUM; i++) {
+            hist[i] = v;
+        }
+        inited = 1;
+        return v;
+    }
+
+    hist[idx] = v;
+    idx++;
+    if (idx >= ADC_SLOW_CH_FILTER_NUM) {
+        idx = 0;
+    }
+    for (i = 0; i < ADC_SLOW_CH_FILTER_NUM; i++) {
+        sum += hist[i];
+    }
+    return sum / ADC_SLOW_CH_FILTER_NUM;
+}
 // 温度检测功能
 void adc_temp_scan(void)
 {
-    volatile u32 voltage = 0; // 存放adc采集到的电压，单位：mV
+    u16 temp_code; // 热敏电阻分压后的 AD 原始码（已 4 点平均）
+                   // 直接用码值比较，不再换算成 mV：省掉运行时的 32 位乘除，也不吃舍入误差
 
     // 如果已经超过75摄氏度且超过5min，不用再检测8脚的电压，等待用户排查原因，再重启（重新上电）
     if (TEMP_75_5_MIN == adc_temp_state) {
@@ -138,13 +202,14 @@ void adc_temp_scan(void)
         cnt = 0;
     }
 
-    voltage = adc_get_temp_voltage_mv(); // 得到热敏电阻上的电压
+    temp_code = temp_code_filtered(); // 得到热敏电阻上的 AD 码（已滤波）
 
     // 如果之前的温度为正常，检测是否超过75摄氏度（±5摄氏度）
     if (TEMP_NORMAL == adc_temp_state) {
         // 如果检测到温度大于75摄氏度（测得的电压值要小于75摄氏度对应的电压值）
         static volatile u8 cnt = 0;
-        if (voltage < VOLTAGE_TEMP_75) // 如果检测到温度大于75摄氏度（测得的电压值要小于75摄氏度对应的电压值）
+        if (temp_code <
+            ADC_MV_TO_CODE(VOLTAGE_TEMP_75)) // 如果检测到温度大于75摄氏度（测得的电压值要小于75摄氏度对应的电压值）
         {
             cnt++;
         } else {
@@ -173,7 +238,8 @@ void adc_temp_scan(void)
         if (timer1_tick_cnt >= (u32)TMR1_CNT_5_MINUTES) {
             static volatile u8 cnt = 0;
 
-            if (voltage < VOLTAGE_TEMP_75) // 如果检测到温度大于75摄氏度（测得的电压值要小于75摄氏度对应的电压值）
+            if (temp_code <
+                ADC_MV_TO_CODE(VOLTAGE_TEMP_75)) // 如果检测到温度大于75摄氏度（测得的电压值要小于75摄氏度对应的电压值）
             {
                 cnt++;
             } else {
@@ -213,11 +279,9 @@ void adc_duty_limit_update(void)
 
 void adc_fan_scan(void)
 {
-    u16 adc_val; // 1 脚风扇检测的 AD 原始码，由 ADC 中断更新
+    u16 adc_val; // 1 脚风扇检测的 AD 码（已 4 点平均）
 
-    SYS_ENTER_CRITICAL(); // ADC 中断会改写它，u16 必须整块读
-    adc_val = adc_fan_raw;
-    SYS_EXIT_CRITICAL();
+    adc_val = fan_code_filtered();
 
     /*
         1脚电压低于4.3V时，14，15脚输出25%占空比，

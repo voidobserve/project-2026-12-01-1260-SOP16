@@ -7,13 +7,11 @@
 /* 开机缓启动：从 0 慢慢爬到"旋钮允许的最大占空比"，避免上电瞬间灯全亮。
  *
  * 时基由 timer0 的 1 ms 中断提供：每 POWER_ON_STEP_MS 置一次 flag_power_on_tick，
- * 本模块取到 tick 才走一步（占空比按 pow() 曲线抬高，越接近满亮度涨得越快）。
+ * 本模块取到 tick 才走一步（整数累加器，占空比线性抬高，总时长见 POWER_ON_TOTAL_MS）。
  */
 
-#define POWER_ON_STEP_MS   (13)   // 每 13 ms 走一步（历史值，改这里会改变缓启动手感）
-#define POWER_ON_BASE_DUTY (60)   // 曲线起点：pow(5, mi) * 60
-#define POWER_ON_STEP_VAL  (70)   // 步进计数初值（原 main.c 里的 step = 70）
-#define POWER_ON_STEP_INC  (0.5f) // 每步递增（原代码是 step += 0.5）
+#define POWER_ON_TOTAL_MS        (8000) // 缓启动总时长，ms（8000 = 8 秒）；改这里就是改上电渐亮的速度
+#define POWER_ON_RESTORE_WAIT_MS (30)   // 复位后跳过缓启动：等旋钮 ADC 出数的时间（ms）
 
 extern volatile bit flag_power_on_tick; // 缓启动步进时间到（由 timer0 的 1 ms 中断置位）
 extern volatile bit flag_power_on_busy; // 1 = 正在缓启动（timer2 中断此时不调节占空比）
@@ -24,5 +22,9 @@ extern volatile bit flag_power_on_busy; // 1 = 正在缓启动（timer2 中断�
  * 返回前会把 adjust_* 与 expect_* 同步成当前值。
  */
 void power_on_handle(void);
+
+/* 复位后跳过缓启动：等旋钮 ADC 出数，然后按保持区里的状态直接到位。
+   只在 sys_retain_is_valid() 为真时调用。 */
+void power_on_restore(u8 lamp_on_if_unknown);
 
 #endif

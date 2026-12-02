@@ -1,7 +1,9 @@
 #include "timer0.h"
 
-static volatile u8 cnt_during_power_on = 0; // 开机缓启动，调节pwm占空比时，使用到的计数值
-volatile bit flag_sys_second = 0;           // 1 秒节拍，给主循环做周期自检/自愈
+volatile u16 timer0_isr_cnt = 0; // 中断存活计数（串口打印用）
+
+volatile bit flag_sys_second = 0;   // 1 秒节拍，给主循环做周期自检/自愈
+volatile bit flag_sys_half_sec = 0; // 500ms 节拍，给 P02 心跳翻转用
 
 /**
  * @brief 配置定时器TMR0，定时器默认关闭
@@ -26,19 +28,17 @@ void timer0_isr(void) interrupt TMR0_IRQn
     // 进入中断设置IP，不可删除
     __IRQnIPnPush(TMR0_IRQn);
 
+    if (timer0_isr_cnt < 65535) {
+        timer0_isr_cnt++; // 中断存活计数：干扰把使能位打掉时它会停
+    }
+
     // ---------------- 用户函数处理 -------------------
 
     // 周期中断
     if (TMR0_CONH & TMR_PRD_PND(0x1)) {
         TMR0_CONH |= TMR_PRD_PND(0x1); // 清除pending
 
-        cnt_during_power_on++;
-
-        if (cnt_during_power_on >= POWER_ON_STEP_MS) // 13ms 一次，让缓启动走一步
-        {
-            cnt_during_power_on = 0;
-            flag_power_on_tick = 1;
-        }
+        flag_power_on_tick = 1; // 每 1ms 让缓启动累加一次（线性上升，见 power_on.c）
 
         sys_guard_tick(); // 守护：僵死检测（主循环 200ms 没心跳就把灯拉回能亮的状态）
 
@@ -49,6 +49,8 @@ void timer0_isr(void) interrupt TMR0_IRQn
             if (sys_ms_cnt >= 1000) {
                 sys_ms_cnt = 0;
                 flag_sys_second = 1;
+            } else if (500 == sys_ms_cnt) {
+                flag_sys_half_sec = 1; // P02 心跳：500ms 翻转一次
             }
         }
 

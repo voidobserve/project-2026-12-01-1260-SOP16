@@ -1,4 +1,11 @@
 #include "timer2.h"
+
+volatile u16 timer2_isr_cnt = 0; // 中断存活计数（串口打印用）
+
+/* ------------------- 433 解码的抗误码参数（E1） ------------------- */
+#define RF_BIT_RATIO_MODE (1)                        // 1=比例判据（抗 HIRC 温漂/遥控器频偏）；0=回退到原来的固定分界
+#define RF_BIT_MIN_TICKS  (8)                        // 一位"低+高"总宽的合理下限：旧合法最窄是 8 个计数（800us）
+#define RF_BIT_MAX_TICKS  (26)                       // 上限：旧合法最宽是 25 个计数，各留 1 个余量；再宽基本是噪声
 #define TIMER2_PEROID_VAL (SYSCLK / 128 / 10000 - 1) // 周期值=系统时钟/分频/频率 - 1
 
 static volatile u16 pwm_add_cnt; // 用于控制pwm增加的时间计数
@@ -27,6 +34,10 @@ void timer2_isr(void) interrupt TMR2_IRQn
 {
     // 进入中断设置IP，不可删除
     __IRQnIPnPush(TMR2_IRQn);
+
+    if (timer2_isr_cnt < 65535) {
+        timer2_isr_cnt++; // 中断存活计数：干扰把使能位打掉时它会停
+    }
 
     // ---------------- 用户函数处理 -------------------
 
@@ -64,7 +75,9 @@ void timer2_isr(void) interrupt TMR2_IRQn
             // 在定时器 中扫描端口电平
             if (0 == RFIN_PIN) {
                 // 如果RF接收引脚为低电平，记录低电平的持续时间
-                rf_low_cnt++;
+                if (rf_low_cnt < 255) { // 饱和：超长低电平别把 u8 计时器冲回绕
+                    rf_low_cnt++;
+                }
 
                 /*
                     下面的判断条件是避免部分遥控器或接收模块只发送24位数据，最后不拉高电平的情况
@@ -88,21 +101,48 @@ void timer2_isr(void) interrupt TMR2_IRQn
                         rf_bit_cnt = 0;   // 清除用来记录接收的数据位数
 
                         rf_recv_enable = 1;
-                    } else if (rf_recv_enable && rf_low_cnt >= 2 && rf_low_cnt < 7 && rf_high_cnt >= 6 &&
-                               rf_high_cnt < 20) {
-                        // 如果低电平持续时间在360us左右，高电平持续时间在760us左右，说明接收到了1
-                        rf_frame_buf |= 0x01;
-                        rf_bit_cnt++;
-                        if (rf_bit_cnt != 24) {
-                            rf_frame_buf <<= 1; // 用于存放接收24位数据的变量左移一位
+                    } else if (rf_recv_enable && rf_low_cnt >= 1 && rf_high_cnt >= 1) {
+                        /*
+                            E1 比例判据：用这一位自己的"低+高"总宽做归一化。
+                            原来位 0/1 的分界是死数（低电平 < 7 个计数判 1），而这些计数来自
+                            HIRC 内部 RC —— 80 度温漂叠上遥控器频偏，就能让临界位翻；翻在键值那
+                            4 位上时地址仍然匹配，于是被当成合法按键执行。总宽相除后，两边漂移抵消。
+                        */
+                        u16 bit_total = (u16)rf_low_cnt + (u16)rf_high_cnt;
+                        u8 bit_is_one = 0;
+                        u8 bit_ok = 0;
+
+#if RF_BIT_RATIO_MODE
+                        if (bit_total >= RF_BIT_MIN_TICKS && bit_total <= RF_BIT_MAX_TICKS) {
+                            bit_ok = 1;
+                            // 低电平占得更多就是位 0，高电平占得更多就是位 1
+                            bit_is_one = ((u16)rf_low_cnt * 2 > bit_total) ? 0 : 1;
                         }
-                    } else if (rf_recv_enable && rf_low_cnt >= 7 && rf_low_cnt < 20 && rf_high_cnt >= 1 &&
-                               rf_high_cnt < 6) {
-                        // 如果低电平持续时间在840us左右，高电平持续时间在360us左右，说明接收到了0
-                        rf_frame_buf &= ~1;
-                        rf_bit_cnt++;
-                        if (rf_bit_cnt != 24) {
-                            rf_frame_buf <<= 1; // 用于存放接收24位数据的变量左移一位
+#else
+                        if (rf_low_cnt >= 2 && rf_low_cnt < 7 && rf_high_cnt >= 6 && rf_high_cnt < 20) {
+                            bit_ok = 1;
+                            bit_is_one = 1;
+                        } else if (rf_low_cnt >= 7 && rf_low_cnt < 20 && rf_high_cnt >= 1 && rf_high_cnt < 6) {
+                            bit_ok = 1;
+                            bit_is_one = 0;
+                        }
+#endif
+
+                        if (bit_ok) {
+                            if (bit_is_one) {
+                                rf_frame_buf |= 0x01;
+                            } else {
+                                rf_frame_buf &= ~1;
+                            }
+                            rf_bit_cnt++;
+                            if (rf_bit_cnt != 24) {
+                                rf_frame_buf <<= 1; // 用于存放接收24位数据的变量左移一位
+                            }
+                        } else {
+                            // 宽度不合理（噪声/干扰）：丢掉这一帧，等下一个同步头
+                            rf_frame_buf = 0;
+                            rf_bit_cnt = 0;
+                            rf_recv_enable = 0;
                         }
                     } else {
                         // 如果低电平持续时间不符合0和1的判断条件，说明此时没有接收到信号

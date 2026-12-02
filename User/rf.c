@@ -106,6 +106,9 @@ enum RF_KEY_EVENT
 };
 
 #define RF_KEY_EFFECT_EVENT_NUMS (5) // 单个按键的有效事件个数 (按下、单击、长按、持续、松开)
+/* 编译期自检：表的列数必须正好等于 KEY_EVENT 的枚举个数（UP 是最后一个）。
+   以后谁往 KEY_EVENT 里加事件而忘了加表列，这里会直接编译报错，而不是静默错位。 */
+typedef char rf_table_width_check[(RF_KEY_EFFECT_EVENT_NUMS == KEY_EVENT_UP) ? 1 : -1];
 // 控制一路PWM遥控器对应的表格
 static const u8 rf_key_1_event_table[][RF_KEY_EFFECT_EVENT_NUMS + 1] = {
     {RF_KEY_ID_9, RF_KEY_EVENT_ID_9_PRESS, RF_KEY_EVENT_NONE, RF_KEY_EVENT_ID_9_LONG, RF_KEY_EVENT_ID_9_HOLD,
@@ -138,7 +141,7 @@ static const u8 rf_key_1_2_event_table[][RF_KEY_EFFECT_EVENT_NUMS + 1] = {
      RF_KEY_EVENT_ID_8_LOOSE}, //
 };
 
-extern u8 rf_key_id_get(void);
+static u8 rf_key_id_get(void); // 前向声明（定义在下面，必须是 static，否则与定义冲突）
 volatile struct key_driver_param rf_key_param = {
     // 编译器不支持指定成员赋值的写法，会报错：
     RF_KEY_SCAN_CIRCLE_TIMES, // .scan_times 扫描频率，单位：ms
@@ -354,6 +357,10 @@ void rf_key_handle(void)
     }
 
     rf_key_event = rf_key_event_get(rf_key_param.latest_key_val, rf_key_param.latest_key_event);
+
+#if USE_MY_DEBUG
+    dbg_rf_report(rf_key_param.latest_key_val, rf_key_param.latest_key_event); // 打印收到的键值和事件
+#endif
     rf_key_param.latest_key_val = NO_KEY;
     rf_key_param.latest_key_event = KEY_EVENT_NONE;
 
@@ -381,8 +388,10 @@ void rf_key_handle(void)
                             rf_remote.rf_remote_type = 1;
                         }
 
+                        sys_guard_feed(); // flash 擦写是忙等，前后各喂一次，别让看门狗/僵死检测误判
                         flash_sector_erase(FLASH_START_ADDR);
                         flash_program(FLASH_START_ADDR, (u8 *)&rf_remote, sizeof(rf_remote));
+                        sys_guard_feed(); // 写完了再喂一次
 
 #if USE_MY_DEBUG
 #endif

@@ -196,3 +196,88 @@ u16 pwm_duty_target_get(u16 pwm_adjust_duty)
 
     return tmp_pwm_duty; // 返回经过线控调光限制之后的、最终的目标占空比
 }
+
+/*
+    端口与外设寄存器自检（每秒调用一次）
+
+    干扰完全可能把 PWM 输出脚的模式、复用功能、或者 PWM 使能位打坏 ——
+    一旦坏了，表现就是"灯灭了、而且怎么调都不亮，只能重新上电"。
+    这里先读回比对，只有真的不对才重写，避免每秒无谓写寄存器带来毛刺。
+*/
+u8 pwm_pin_state_check(void)
+{
+    u16 d0;
+    u16 d1;
+    u8 fix = 0;
+
+    /* ch0 输出脚 P16（14 脚）：输出模式 + STMR0 PWM 输出功能 */
+    if ((P1_MD1 & GPIO_P16_MODE_SEL(0x03)) != GPIO_P16_MODE_SEL(0x01)) {
+        P1_MD1 = (P1_MD1 & ~GPIO_P16_MODE_SEL(0x03)) | GPIO_P16_MODE_SEL(0x01);
+        fix++;
+    }
+    if (GPIO_FOUT_STMR0_PWMOUT != FOUT_S16) {
+        FOUT_S16 = GPIO_FOUT_STMR0_PWMOUT;
+        fix++;
+    }
+
+    /* ch1 输出脚 P15（15 脚）：输出模式 + STMR1 PWM 输出功能 */
+    if ((P1_MD1 & GPIO_P15_MODE_SEL(0x03)) != GPIO_P15_MODE_SEL(0x01)) {
+        P1_MD1 = (P1_MD1 & ~GPIO_P15_MODE_SEL(0x03)) | GPIO_P15_MODE_SEL(0x01);
+        fix++;
+    }
+    if (GPIO_FOUT_STMR1_PWMOUT != FOUT_S15) {
+        FOUT_S15 = GPIO_FOUT_STMR1_PWMOUT;
+        fix++;
+    }
+
+    /* P14（16 脚）：无功能，固定输出低电平 */
+    if ((P1_MD1 & GPIO_P14_MODE_SEL(0x03)) != GPIO_P14_MODE_SEL(0x01)) {
+        P1_MD1 = (P1_MD1 & ~GPIO_P14_MODE_SEL(0x03)) | GPIO_P14_MODE_SEL(0x01);
+        fix++;
+    }
+    if (GPIO_FOUT_AF_FUNC != FOUT_S14) {
+        FOUT_S14 = GPIO_FOUT_AF_FUNC;
+        fix++;
+    }
+    if (0 != P14) {
+        P14 = 0;
+        fix++;
+    }
+
+    /* 整块读当前占空比：这两路由 timer2 的中断在改，非原子读会读到撕裂值 */
+    SYS_ENTER_CRITICAL();
+    d0 = pwm_ch0_duty_now;
+    d1 = pwm_ch1_duty_now;
+    SYS_EXIT_CRITICAL();
+
+    /*
+        只在 now != 0 时才去使能 PWM —— now == 0 时 timer2 是故意把通道 disable 掉的，
+        这里如果无脑使能，会和 timer2 对着干（每 2ms 关回去）。
+    */
+    if (0 != d0) {
+        if (0 == (STMR_CNTEN & STMR_0_CNT_EN(0x1))) {
+            STMR_CNTEN |= STMR_0_CNT_EN(0x1);
+            fix++;
+        }
+        if (0 == (STMR_PWMEN & STMR_0_PWM_EN(0x1))) {
+            STMR_PWMEN |= STMR_0_PWM_EN(0x1);
+            fix++;
+        }
+    }
+    if (0 != d1) {
+        if (0 == (STMR_CNTEN & STMR_1_CNT_EN(0x1))) {
+            STMR_CNTEN |= STMR_1_CNT_EN(0x1);
+            fix++;
+        }
+        if (0 == (STMR_PWMEN & STMR_1_PWM_EN(0x1))) {
+            STMR_PWMEN |= STMR_1_PWM_EN(0x1);
+            fix++;
+        }
+    }
+
+    /* 比较寄存器也可能被打坏：把刚才读到的快照再写一遍（本来 timer2 每 2ms 也写） */
+    pwm_ch0_duty_set(d0);
+    pwm_ch1_duty_set(d1);
+
+    return fix; // 本次修了几处（0 = 寄存器都正常）
+}

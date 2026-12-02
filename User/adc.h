@@ -7,7 +7,6 @@
 #include <string.h>
 
 // ADC 参考电压 VCCA，单位：mV ，客户测得是4.87V
-#define ADC_REF_VOLTAGE_VAL ((u16)4870) // 单位：mV
 // #define ADC_REF_VOLTAGE_VAL ((u16)4200) // 只在测试时使用
 
 // 定义检测adc的通道:
@@ -56,11 +55,7 @@ extern volatile u16 adc_fan_raw;    // 存放 检测风扇一侧 采集到的ad�
 
 // adc单次采集+转换（没有滤波）
 
-// 获取一次adc采集+滤波后的值
-
 void adc_pin_config(void); // adc相关的引脚配置，调用完成后，还未能使用adc
-
-u32 adc_get_temp_voltage_mv(void); // 从引脚上采集滤波后的电压值
 
 void adc_temp_scan(void);
 void adc_duty_limit_update(void);

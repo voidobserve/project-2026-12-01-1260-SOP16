@@ -8,4 +8,6 @@ extern volatile bit flag_pwm_duty_sub; // 标志位，pwm占空比递减时间�
 
 void timer2_config(void);
 
+extern volatile u16 timer2_isr_cnt; // 中断存活计数（串口打印用）
+
 #endif

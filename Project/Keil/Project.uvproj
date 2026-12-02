@@ -412,6 +412,16 @@
               <FilePath>..\..\User\sys_guard.c</FilePath>
             </File>
             <File>
+              <FileName>sys_retain.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\sys_retain.c</FilePath>
+            </File>
+            <File>
+              <FileName>dbg.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\dbg.c</FilePath>
+            </File>
+            <File>
               <FileName>adc.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\User\adc.c</FilePath>
